@@ -1,0 +1,148 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #f5f6f8;
+  --bg-glow: radial-gradient(ellipse 75% 42% at 50% -8%, rgba(99, 102, 241, 0.08), transparent 70%);
+  --bg-subtle: rgba(15, 23, 42, 0.042);
+  --surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --surface-hover: #fcfcfd;
+  --border: rgba(15, 23, 42, 0.085);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --text: #0b0d12;
+  --text-secondary: #475569;
+  --text-muted: #7c8596;
+  --primary-grad: linear-gradient(180deg, #232732 0%, #111318 100%);
+  --primary-fg: #ffffff;
+  --accent: #4f46e5;
+  --accent-soft: rgba(79, 70, 229, 0.09);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.035), 0 6px 18px -6px rgba(15, 23, 42, 0.055);
+  --shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 14px 32px -10px rgba(15, 23, 42, 0.11);
+  --shadow-modal: 0 24px 64px -16px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.dark {
+  --bg: #07080b;
+  --bg-glow: radial-gradient(ellipse 75% 42% at 50% -8%, rgba(99, 102, 241, 0.14), transparent 68%);
+  --bg-subtle: rgba(255, 255, 255, 0.055);
+  --surface: #101217;
+  --surface-glass: rgba(16, 18, 23, 0.76);
+  --surface-hover: #151820;
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+  --text: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --primary-grad: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  --primary-fg: #090b10;
+  --accent: #818cf8;
+  --accent-soft: rgba(129, 140, 248, 0.14);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -10px rgba(0, 0, 0, 0.55);
+  --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.4), 0 18px 38px -12px rgba(0, 0, 0, 0.75);
+  --shadow-modal: 0 28px 80px -16px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background-color: var(--bg);
+  background-image: var(--bg-glow);
+  background-attachment: fixed;
+  color: var(--text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.nexus-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card), var(--inner-highlight);
+}
+
+.nexus-card-interactive {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card), var(--inner-highlight);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nexus-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover), var(--inner-highlight);
+}
+
+.nexus-glass {
+  background: var(--surface-glass);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+
+.nexus-btn-primary {
+  background: var(--primary-grad);
+  color: var(--primary-fg);
+  box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.nexus-btn-primary:hover {
+  filter: brightness(1.06);
+  transform: translateY(-0.5px);
+}
+
+.nexus-input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.nexus-input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.pulse-dot {
+  position: relative;
+}
+
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  background: rgba(16, 185, 129, 0.28);
+  animation: nexus-pulse 2.2s infinite;
+}
+
+@keyframes nexus-pulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.2;
+  }
+}
+
+.auth-dot-bg {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 65% 45% at 50% 0%, rgba(99, 102, 241, 0.14), transparent 70%),
+    radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
+}

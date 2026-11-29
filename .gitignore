@@ -1,0 +1,34 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment & Secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+android/local.properties
+*.keystore
+*.jks
+
+# Web (Next.js / Node)
+web/node_modules/
+web/.next/
+web/out/
+web/*.tsbuildinfo
+web/next-env.d.ts
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
+android/.cxx/
+android/.externalNativeBuild/
+*.iml

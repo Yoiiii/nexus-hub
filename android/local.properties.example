@@ -1,0 +1,12 @@
+# 复制本文件为 local.properties（Android Studio 打开项目时会自动补充 sdk.dir）
+# sdk.dir=C\:\\Users\\Majes\\AppData\\Local\\Android\\Sdk
+
+# Supabase 凭据（与 web/.env.local 保持一致）
+NEXUS_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXUS_SUPABASE_ANON_KEY=your-supabase-anon-key
+
+# Next.js 门户地址（Android 模拟器访问本机 localhost 请用 http://10.0.2.2:3000）
+NEXUS_HUB_BASE_URL=http://10.0.2.2:3000
+
+# 共享主域名（生产环境如 .yourdomain.com，用于 WebView CookieManager 同域免登）
+NEXUS_COOKIE_DOMAIN=.nexushub.dev

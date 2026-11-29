@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexusHub — Web & Android 双端精致 UI 原型总览</title>
+  <style>
+    :root {
+      --bg: #eceff4;
+      --bg-glow: radial-gradient(ellipse 75% 45% at 50% -5%, rgba(99, 102, 241, 0.11), transparent 70%);
+      --surface: rgba(255, 255, 255, 0.82);
+      --surface-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.085);
+      --text: #0b0d12;
+      --text-muted: #64748b;
+      --primary: #111318;
+      --primary-fg: #ffffff;
+      --shadow-win: 0 22px 55px -16px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.07);
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    }
+    [data-theme="dark"] {
+      --bg: #050609;
+      --bg-glow: radial-gradient(ellipse 75% 45% at 50% -5%, rgba(99, 102, 241, 0.17), transparent 70%);
+      --surface: rgba(16, 18, 24, 0.8);
+      --surface-solid: #101218;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #f8fafc;
+      --primary-fg: #090b10;
+      --shadow-win: 0 28px 70px -16px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.09);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font-family: var(--font);
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .toolbar {
+      height: 56px;
+      padding: 0 22px;
+      background: var(--surface);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .tb-left { display: flex; align-items: center; gap: 11px; }
+    .tb-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(145deg, #6366f1 0%, #4338ca 100%);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      font-weight: 750;
+      font-size: 13px;
+      box-shadow: 0 4px 12px -3px rgba(79, 70, 229, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .tb-title { font-weight: 680; font-size: 14.5px; letter-spacing: -0.02em; }
+    .tb-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .seg {
+      display: inline-flex;
+      background: rgba(120, 128, 145, 0.1);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 560;
+      padding: 5px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+    .seg button.active {
+      background: var(--surface-solid);
+      color: var(--text);
+      font-weight: 620;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .tb-right { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      height: 33px;
+      padding: 0 13px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 560;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      transition: all 0.15s;
+    }
+    .btn:hover { transform: translateY(-0.5px); }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 22px;
+      padding: 18px 22px 20px;
+      overflow: hidden;
+    }
+    .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 0 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 560;
+    }
+    .pane-head a { color: var(--text-muted); text-decoration: none; font-size: 11.5px; }
+    .pane-head a:hover { color: var(--text); text-decoration: underline; }
+
+    .pane-web { flex: 1; }
+    .pane-android { width: 404px; flex-shrink: 0; }
+
+    .web-frame-wrap {
+      flex: 1;
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--surface-solid);
+      box-shadow: var(--shadow-win);
+      display: flex;
+      flex-direction: column;
+    }
+    .browser-bar {
+      height: 36px;
+      background: var(--surface-solid);
+      border-bottom: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .traffic { display: flex; gap: 6.5px; }
+    .traffic span { width: 10.5px; height: 10.5px; border-radius: 99px; }
+    .traffic span:nth-child(1) { background: #ff5f57; opacity: 0.85; }
+    .traffic span:nth-child(2) { background: #febc2e; opacity: 0.85; }
+    .traffic span:nth-child(3) { background: #28c840; opacity: 0.85; }
+
+    .url-bar {
+      flex: 1;
+      max-width: 440px;
+      height: 23px;
+      border-radius: 7px;
+      background: rgba(120, 128, 145, 0.08);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: ui-monospace, monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 10px;
+      margin: 0 auto;
+    }
+
+    iframe { width: 100%; height: 100%; border: none; flex: 1; }
+    .android-frame-wrap { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+
+    .stage.mode-web .pane-android { display: none; }
+    .stage.mode-android .pane-web { display: none; }
+    .stage.mode-android .pane-android { width: 100%; align-items: center; }
+    .stage.mode-android .pane-android .pane-head { width: 392px; }
+    .stage.mode-android .android-frame-wrap { width: 414px; }
+
+    @media (max-width: 1080px) {
+      .tb-sub { display: none; }
+      .stage.mode-split { flex-direction: column; overflow-y: auto; }
+      .stage.mode-split .pane-web { min-height: 620px; }
+      .stage.mode-split .pane-android { width: 100%; height: 840px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="tb-left">
+      <div class="tb-dot">N</div>
+      <div>
+        <div class="tb-title">NexusHub 精致版双端原型 v2</div>
+        <div class="tb-sub">同主域 Cookie 免登 (*.nexushub.dev) · Kotlin 原生 WebView · 建议体验深浅双色</div>
+      </div>
+    </div>
+
+    <div class="seg" role="tablist">
+      <button id="btnSplit" class="active" onclick="setMode('split')">双端并排</button>
+      <button id="btnWeb" onclick="setMode('web')">仅看 Web 端</button>
+      <button id="btnAndroid" onclick="setMode('android')">仅看 Android 端</button>
+    </div>
+
+    <div class="tb-right">
+      <button class="btn" id="themeBtn" onclick="toggleTheme()">切换深色</button>
+      <button class="btn" onclick="syncFrames()">同步双端数据</button>
+    </div>
+  </header>
+
+  <main class="stage mode-split" id="stage">
+    <section class="pane pane-web">
+      <div class="pane-head">
+        <span>Web 端 · Next.js 门户（按 ⌘K 体验毛玻璃命令面板）</span>
+        <a href="./web-mockup.html" target="_blank">单独打开 ↗</a>
+      </div>
+      <div class="web-frame-wrap">
+        <div class="browser-bar">
+          <div class="traffic"><span></span><span></span><span></span></div>
+          <div class="url-bar">https://hub.nexushub.dev</div>
+          <div style="width:46px;"></div>
+        </div>
+        <iframe id="webFrame" src="./web-mockup.html"></iframe>
+      </div>
+    </section>
+
+    <section class="pane pane-android">
+      <div class="pane-head">
+        <span>Android 端 · 原生外壳 + 内置 WebView 容器</span>
+        <a href="./android-mockup.html" target="_blank">单独打开 ↗</a>
+      </div>
+      <div class="android-frame-wrap">
+        <iframe id="androidFrame" src="./android-mockup.html?embed=1"></iframe>
+      </div>
+    </section>
+  </main>
+
+  <script src="./mock-data.js"></script>
+  <script>
+    let theme = window.NexusMock.loadState().theme || 'light';
+
+    function applyTheme() {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.getElementById('themeBtn').textContent = theme === 'dark' ? '切换浅色' : '切换深色';
+    }
+    applyTheme();
+
+    function setMode(mode) {
+      const stage = document.getElementById('stage');
+      stage.className = 'stage mode-' + mode;
+      document.getElementById('btnSplit').classList.toggle('active', mode === 'split');
+      document.getElementById('btnWeb').classList.toggle('active', mode === 'web');
+      document.getElementById('btnAndroid').classList.toggle('active', mode === 'android');
+    }
+
+    function toggleTheme() {
+      theme = theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      const s = window.NexusMock.loadState();
+      s.theme = theme;
+      window.NexusMock.saveState(s);
+      ['webFrame', 'androidFrame'].forEach(id => {
+        const f = document.getElementById(id);
+        if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'SET_THEME', theme }, '*');
+      });
+    }
+
+    function syncFrames() {
+      ['webFrame', 'androidFrame'].forEach(id => {
+        const f = document.getElementById(id);
+        if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'SYNC_STATE' }, '*');
+      });
+    }
+
+    setInterval(() => {
+      const currentTheme = window.NexusMock.loadState().theme || 'light';
+      if (currentTheme !== theme) {
+        theme = currentTheme;
+        applyTheme();
+      }
+    }, 600);
+  </script>
+</body>
+</html>

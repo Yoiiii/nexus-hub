@@ -1,0 +1,640 @@
+'use client';
+
+import { useSearchParams } from 'next/navigation';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  FolderKanban,
+  Monitor,
+  Pencil,
+  Plus,
+  Smartphone,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useWorkspace, type AppDraftInput } from '@/components/workspace-context';
+import { APP_ICON_KEYS, AppGlyph, SatinAppIcon } from '@/lib/icons';
+import { ACCENT_COLORS, AUTH_MODE_META, cn, getIconGradient } from '@/lib/utils';
+import type { AuthMode, IntegratedApp, Platform } from '@/types/database';
+
+const EMPTY_DRAFT: AppDraftInput = {
+  name: '',
+  url: 'https://',
+  description: '',
+  category_id: null,
+  icon: 'globe',
+  accent_color: '#4f46e5',
+  auth_mode: 'same_domain_cookie',
+  platforms: ['web', 'android'],
+  web_config: { open_mode: 'new_tab' },
+  android_config: {
+    show_toolbar: true,
+    pull_to_refresh: true,
+    enable_js_bridge: false,
+    custom_ua: null,
+  },
+};
+
+export function IntegrationsView() {
+  const searchParams = useSearchParams();
+  const {
+    categories,
+    apps,
+    createApp,
+    updateApp,
+    deleteApp,
+    createCategory,
+    renameCategory,
+    reorderCategories,
+    deleteCategory,
+  } = useWorkspace();
+
+  const [editingApp, setEditingApp] = useState<IntegratedApp | 'new' | null>(null);
+  const [draft, setDraft] = useState<AppDraftInput>(EMPTY_DRAFT);
+  const [catDrawerOpen, setCatDrawerOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renamingText, setRenamingText] = useState('');
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      openCreateModal();
+    }
+  }, [searchParams]);
+
+  const sortedCategories = useMemo(
+    () => [...categories].sort((a, b) => a.sort_order - b.sort_order),
+    [categories]
+  );
+
+  const categoryNameMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories]
+  );
+
+  const openCreateModal = () => {
+    setDraft({
+      ...EMPTY_DRAFT,
+      category_id: sortedCategories[0]?.id ?? null,
+    });
+    setEditingApp('new');
+  };
+
+  const openEditModal = (app: IntegratedApp) => {
+    setDraft({
+      name: app.name,
+      url: app.url,
+      description: app.description,
+      category_id: app.category_id,
+      icon: app.icon,
+      accent_color: app.accent_color,
+      auth_mode: app.auth_mode,
+      platforms: app.platforms,
+      web_config: app.web_config,
+      android_config: app.android_config,
+    });
+    setEditingApp(app);
+  };
+
+  const togglePlatform = (p: Platform) => {
+    setDraft((prev) => {
+      const exists = prev.platforms.includes(p);
+      const next = exists ? prev.platforms.filter((x) => x !== p) : [...prev.platforms, p];
+      return { ...prev, platforms: next.length ? next : ['web'] };
+    });
+  };
+
+  const handleSaveApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingApp === 'new') {
+      await createApp(draft);
+    } else if (editingApp) {
+      await updateApp(editingApp.id, draft);
+    }
+    setEditingApp(null);
+  };
+
+  const handleMoveCategory = async (index: number, delta: -1 | 1) => {
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= sortedCategories.length) return;
+    const ids = sortedCategories.map((c) => c.id);
+    const [moved] = ids.splice(index, 1);
+    ids.splice(targetIndex, 0, moved);
+    await reorderCategories(ids);
+  };
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    await createCategory(newCatName);
+    setNewCatName('');
+  };
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Web 应用集成与分类管理</h1>
+          <p className="mt-1 text-[13.5px] text-[var(--text-muted)]">
+            配置子应用入口、同域免登、Android 原生 WebView 选项，以及首页分类标签排序
+          </p>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setCatDrawerOpen(true)}
+            className="nexus-card inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13px] font-medium hover:border-[var(--border-strong)]"
+          >
+            <FolderKanban className="h-4 w-4 text-[var(--text-secondary)]" />
+            管理分类 ({categories.length})
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13px] font-medium"
+          >
+            <Plus className="h-4 w-4" />
+            新建集成应用
+          </button>
+        </div>
+      </div>
+
+      {/* Data Table */}
+      <div className="nexus-card overflow-hidden rounded-[14px]">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <th className="px-4 py-3">应用名称与入口</th>
+                <th className="px-4 py-3">分类</th>
+                <th className="px-4 py-3">权鉴模式</th>
+                <th className="px-4 py-3">生效端</th>
+                <th className="px-4 py-3">启用</th>
+                <th className="px-4 py-3 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.map((app) => {
+                const auth = AUTH_MODE_META[app.auth_mode];
+                const catName = app.category_id
+                  ? categoryNameMap.get(app.category_id) ?? '未分类'
+                  : '未分类';
+
+                return (
+                  <tr
+                    key={app.id}
+                    className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--surface-hover)]"
+                  >
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <SatinAppIcon icon={app.icon} color={app.accent_color} size="sm" />
+                        <div className="min-w-0">
+                          <div className="font-semibold">{app.name}</div>
+                          <div className="truncate font-mono text-[11.5px] text-[var(--text-muted)]">
+                            {app.url}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
+                        {catName}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: auth.color }}
+                        />
+                        {auth.label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-1.5">
+                        {app.platforms.includes('web') && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                            <Monitor className="h-3 w-3" /> Web
+                          </span>
+                        )}
+                        {app.platforms.includes('android') && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                            <Smartphone className="h-3 w-3" /> Android
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <button
+                        type="button"
+                        onClick={() => updateApp(app.id, { is_enabled: !app.is_enabled })}
+                        className={cn(
+                          'relative h-[22px] w-[38px] rounded-full transition-colors',
+                          app.is_enabled ? 'bg-[var(--accent)]' : 'bg-zinc-300 dark:bg-zinc-700'
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'absolute left-[3px] top-[3px] h-4 w-4 rounded-full bg-white shadow transition-transform',
+                            app.is_enabled && 'translate-x-4'
+                          )}
+                        />
+                      </button>
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <div className="inline-flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(app)}
+                          className="nexus-card inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium hover:border-[var(--border-strong)]"
+                        >
+                          <Pencil className="h-3 w-3" /> 编辑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`确认移除应用「${app.name}」吗？`)) {
+                              void deleteApp(app.id);
+                            }
+                          }}
+                          className="inline-flex h-7 items-center rounded-lg border border-red-500/20 bg-red-500/10 px-2 text-xs text-red-500 hover:bg-red-500/20"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Create / Edit App Modal */}
+      {editingApp && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setEditingApp(null)}
+        >
+          <div
+            className="nexus-card max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-[18px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+              <h2 className="text-[15.5px] font-semibold">
+                {editingApp === 'new' ? '集成新的 Web 应用' : `编辑应用 · ${editingApp.name}`}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingApp(null)}
+                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveApp}>
+              <div className="space-y-4 p-5">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                      应用名称 *
+                    </label>
+                    <input
+                      required
+                      value={draft.name}
+                      onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                      placeholder="例如：DesignKit 工具箱"
+                      className="nexus-input w-full rounded-[9px] px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                      所属分类
+                    </label>
+                    <select
+                      value={draft.category_id ?? ''}
+                      onChange={(e) =>
+                        setDraft({ ...draft, category_id: e.target.value || null })
+                      }
+                      className="nexus-input w-full rounded-[9px] px-3 py-2 text-sm"
+                    >
+                      <option value="">未分类</option>
+                      {sortedCategories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    入口 URL *（同主域自动共享 Supabase 登录 Cookie）
+                  </label>
+                  <input
+                    required
+                    type="url"
+                    value={draft.url}
+                    onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+                    placeholder="https://subapp.yourdomain.com"
+                    className="nexus-input w-full rounded-[9px] px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    应用简介
+                  </label>
+                  <input
+                    value={draft.description}
+                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                    placeholder="一句话描述该应用的用途"
+                    className="nexus-input w-full rounded-[9px] px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">
+                    缎面图标与品牌色
+                  </label>
+                  <div className="mb-2.5 flex flex-wrap gap-1.5">
+                    {APP_ICON_KEYS.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setDraft({ ...draft, icon: k })}
+                        className={cn(
+                          'flex h-9 w-9 items-center justify-center rounded-[10px] border transition-all',
+                          draft.icon === k
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-secondary)]'
+                        )}
+                      >
+                        <AppGlyph name={k} className="h-4 w-4" />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {ACCENT_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setDraft({ ...draft, accent_color: c })}
+                        style={{ background: getIconGradient(c) }}
+                        className={cn(
+                          'h-6 w-6 rounded-full transition-transform',
+                          draft.accent_color === c &&
+                            'scale-110 ring-2 ring-[var(--text)] ring-offset-2 ring-offset-[var(--surface)]'
+                        )}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    统一权鉴模式
+                  </label>
+                  <select
+                    value={draft.auth_mode}
+                    onChange={(e) =>
+                      setDraft({ ...draft, auth_mode: e.target.value as AuthMode })
+                    }
+                    className="nexus-input w-full rounded-[9px] px-3 py-2 text-sm"
+                  >
+                    {Object.entries(AUTH_MODE_META).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    生效平台与 Android 原生 WebView 选项
+                  </label>
+                  <div className="flex flex-wrap gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-xs">
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={draft.platforms.includes('web')}
+                        onChange={() => togglePlatform('web')}
+                      />
+                      Web 端显示
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={draft.platforms.includes('android')}
+                        onChange={() => togglePlatform('android')}
+                      />
+                      Android 端显示
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={draft.android_config.show_toolbar}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            android_config: {
+                              ...draft.android_config,
+                              show_toolbar: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      显示 Android 原生顶栏
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={draft.android_config.enable_js_bridge}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            android_config: {
+                              ...draft.android_config,
+                              enable_js_bridge: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      启用 JS Bridge
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--bg-subtle)] px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => setEditingApp(null)}
+                  className="nexus-card h-9 rounded-[9px] px-4 text-xs font-medium"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  className="nexus-btn-primary h-9 rounded-[9px] px-4 text-xs font-semibold"
+                >
+                  {editingApp === 'new' ? '确认集成' : '保存更改'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Category Manager Slide-over Drawer */}
+      {catDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-sm"
+          onClick={() => setCatDrawerOpen(false)}
+        >
+          <div
+            className="nexus-card flex h-full w-full max-w-md flex-col rounded-l-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+              <div>
+                <h2 className="text-[15.5px] font-semibold">首页分类管理</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  调整顺序将实时决定 Web 与 Android 首页分类栏排序
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCatDrawerOpen(false)}
+                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleAddCategory}
+              className="flex gap-2 border-b border-[var(--border)] p-4"
+            >
+              <input
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="输入新分类名称（如：设计工具）"
+                className="nexus-input flex-1 rounded-[9px] px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="nexus-btn-primary rounded-[9px] px-3.5 text-xs font-semibold"
+              >
+                添加
+              </button>
+            </form>
+
+            <div className="flex-1 space-y-2 overflow-y-auto p-4">
+              {sortedCategories.map((cat, idx) => {
+                const count = apps.filter((a) => a.category_id === cat.id).length;
+                const isRenaming = renamingId === cat.id;
+
+                return (
+                  <div
+                    key={cat.id}
+                    className="nexus-card flex items-center gap-2 rounded-xl px-3 py-2.5"
+                  >
+                    <div className="flex flex-col">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveCategory(idx, -1)}
+                        className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === sortedCategories.length - 1}
+                        onClick={() => handleMoveCategory(idx, 1)}
+                        className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      {isRenaming ? (
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            await renameCategory(cat.id, renamingText);
+                            setRenamingId(null);
+                          }}
+                          className="flex gap-1.5"
+                        >
+                          <input
+                            autoFocus
+                            value={renamingText}
+                            onChange={(e) => setRenamingText(e.target.value)}
+                            className="nexus-input flex-1 rounded-md px-2 py-1 text-xs"
+                          />
+                          <button
+                            type="submit"
+                            className="nexus-btn-primary rounded-md px-2 text-xs"
+                          >
+                            保存
+                          </button>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="truncate text-sm font-semibold">{cat.name}</div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            关联 {count} 个应用
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {!isRenaming && (
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingId(cat.id);
+                            setRenamingText(cat.name);
+                          }}
+                          className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text)]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `删除分类「${cat.name}」后，该分类下的应用将保留并归入“全部”，确认删除？`
+                              )
+                            ) {
+                              void deleteCategory(cat.id);
+                            }
+                          }}
+                          className="rounded-lg p-1.5 text-red-500 hover:bg-red-500/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
