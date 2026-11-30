@@ -1,23 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireAdminApi, requireAuthenticatedApi } from '@/lib/auth-guard';
 import { slugify } from '@/lib/utils';
 
-export async function GET() {
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json({ error: 'Supabase is not configured' }, { status: 503 });
-  }
+export async function GET(request: NextRequest) {
+  const auth = await requireAuthenticatedApi(request);
+  if (!auth.ok) return auth.response;
 
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const { data, error } = await supabase
+  const { data, error } = await auth.supabase
     .from('app_categories')
     .select('*')
-    .eq('owner_id', user.id)
     .order('sort_order', { ascending: true });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -25,15 +16,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json({ error: 'Supabase is not configured' }, { status: 503 });
-  }
-
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await requireAdminApi(request);
+  if (!auth.ok) return auth.response;
 
   const body = await request.json();
   const name = String(body.name ?? '').trim();
@@ -41,20 +25,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: '分类名称不能为空' }, { status: 400 });
   }
 
-  const { data: existing } = await supabase
+  const { data: existing } = await auth.supabase
     .from('app_categories')
     .select('sort_order')
-    .eq('owner_id', user.id)
     .order('sort_order', { ascending: false })
     .limit(1);
 
   const nextOrder = (existing?.[0]?.sort_order ?? 0) + 10;
   const slug = `${slugify(name)}-${Date.now().toString(36).slice(-4)}`;
 
-  const { data, error } = await supabase
+  const { data, error } = await auth.supabase
     .from('app_categories')
     .insert({
-      owner_id: user.id,
+      owner_id: auth.user.id,
       name,
       slug,
       sort_order: nextOrder,
@@ -70,26 +53,18 @@ export async function POST(request: NextRequest) {
  * Batch reorder categories: body = { orderedIds: string[] }
  */
 export async function PATCH(request: NextRequest) {
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json({ error: 'Supabase is not configured' }, { status: 503 });
-  }
-
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await requireAdminApi(request);
+  if (!auth.ok) return auth.response;
 
   const body = await request.json();
   const orderedIds: string[] = Array.isArray(body.orderedIds) ? body.orderedIds : [];
 
   await Promise.all(
     orderedIds.map((id, idx) =>
-      supabase
+      auth.supabase
         .from('app_categories')
         .update({ sort_order: (idx + 1) * 10 })
         .eq('id', id)
-        .eq('owner_id', user.id)
     )
   );
 

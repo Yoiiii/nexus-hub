@@ -1,11 +1,15 @@
 import { DEMO_WORKSPACE_DATA } from '@/lib/demo-data';
+import { isAdminRole } from '@/lib/auth-guard';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import type {
   AppCategory,
+  AppPermission,
   IntegratedApp,
+  MemberSummary,
   Profile,
   UserDevice,
+  UserRole,
   WorkspaceBootstrapData,
 } from '@/types/database';
 
@@ -29,6 +33,8 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
       ...DEMO_WORKSPACE_DATA,
       isDemoMode: false,
       rootDomain,
+      members: [],
+      permissions: [],
     };
   }
 
@@ -37,13 +43,11 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
     supabase
       .from('app_categories')
       .select('*')
-      .eq('owner_id', user.id)
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true }),
     supabase
       .from('integrated_apps')
       .select('*')
-      .eq('owner_id', user.id)
       .order('is_pinned', { ascending: false })
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: false }),
@@ -55,11 +59,30 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
       .order('last_active_at', { ascending: false }),
   ]);
 
+  if (profileRes.error) {
+    console.error('[NexusHub] loadWorkspaceBootstrap profiles query failed:', {
+      userId: user.id,
+      email: user.email,
+      error: profileRes.error,
+    });
+  } else if (!profileRes.data) {
+    console.warn('[NexusHub] No public.profiles row found for authenticated user:', {
+      userId: user.id,
+      email: user.email,
+    });
+  }
+
   const rawProfile = profileRes.data;
   const now = new Date().toISOString();
+  const normalizedRole = typeof rawProfile?.role === 'string' ? rawProfile.role.trim().toLowerCase() : '';
+  const role: UserRole =
+    normalizedRole === 'owner' || normalizedRole === 'admin' || normalizedRole === 'member'
+      ? normalizedRole
+      : 'member';
+
   const profile: Profile = {
     id: user.id,
-    email: user.email ?? '',
+    email: user.email ?? rawProfile?.email ?? '',
     display_name:
       rawProfile?.display_name ||
       user.user_metadata?.display_name ||
@@ -67,7 +90,7 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
       'User',
     bio: rawProfile?.bio ?? '',
     avatar_url: rawProfile?.avatar_url ?? null,
-    role: rawProfile?.role ?? 'owner',
+    role,
     preferences: {
       theme: rawProfile?.preferences?.theme ?? 'system',
       locale: rawProfile?.preferences?.locale ?? 'zh-CN',
@@ -78,12 +101,35 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
     updated_at: rawProfile?.updated_at ?? now,
   };
 
+  let members: MemberSummary[] = [];
+  let permissions: AppPermission[] = [];
+
+  if (isAdminRole(role)) {
+    const [membersRes, permsRes] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, email, display_name, bio, avatar_url, role, created_at')
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('app_permissions')
+        .select('*')
+        .order('created_at', { ascending: false }),
+    ]);
+    members = (membersRes.data ?? []) as MemberSummary[];
+    permissions = (permsRes.data ?? []) as AppPermission[];
+  }
+
   return {
     isDemoMode: false,
     rootDomain,
     profile,
     categories: (categoriesRes.data ?? []) as AppCategory[],
-    apps: (appsRes.data ?? []) as IntegratedApp[],
+    apps: ((appsRes.data ?? []) as IntegratedApp[]).map((app) => ({
+      ...app,
+      access_scope: app.access_scope ?? 'restricted',
+    })),
     devices: (devicesRes.data ?? []) as UserDevice[],
+    members,
+    permissions,
   };
 }

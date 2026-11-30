@@ -10,8 +10,18 @@ data class UserProfile(
     @SerialName("display_name") val displayName: String = "Alex Chen",
     val bio: String = "",
     @SerialName("avatar_url") val avatarUrl: String? = null,
-    val role: String = "owner"
-)
+    val role: String = "member"
+) {
+    val isAdmin: Boolean
+        get() = role == "owner" || role == "admin"
+
+    val roleLabel: String
+        get() = when (role) {
+            "owner" -> "超级管理员"
+            "admin" -> "管理员"
+            else -> "普通成员"
+        }
+}
 
 @Serializable
 data class AppCategory(
@@ -40,6 +50,7 @@ data class IntegratedApp(
     val icon: String = "globe",
     @SerialName("accent_color") val accentColor: String = "#4f46e5",
     @SerialName("auth_mode") val authMode: String = "same_domain_cookie",
+    @SerialName("access_scope") val accessScope: String = "restricted",
     val platforms: List<String> = listOf("web", "android"),
     @SerialName("android_config") val androidConfig: AndroidAppConfig = AndroidAppConfig(),
     @SerialName("is_pinned") val isPinned: Boolean = false,
@@ -52,6 +63,9 @@ data class IntegratedApp(
             "webview_bridge" -> "Cookie + Bridge"
             else -> "独立会话"
         }
+
+    val accessScopeLabel: String
+        get() = if (accessScope == "all") "全员可见" else "仅授权可见"
 }
 
 @Serializable
@@ -70,4 +84,9 @@ data class BootstrapResponse(
     val profile: UserProfile = UserProfile(),
     val categories: List<AppCategory> = emptyList(),
     val apps: List<IntegratedApp> = emptyList()
+)
+
+@Serializable
+data class SingleAppResponse(
+    val app: IntegratedApp
 )

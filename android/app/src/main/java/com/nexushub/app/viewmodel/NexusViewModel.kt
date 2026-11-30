@@ -38,7 +38,20 @@ data class NexusUiState(
     val apps: List<IntegratedApp> = DemoData.bootstrap.apps,
     val activeWebViewApp: IntegratedApp? = null,
     val currentAccessToken: String = ""
-)
+) {
+    val isAdmin: Boolean
+        get() = profile.isAdmin
+
+    val visibleAppsForLauncher: List<IntegratedApp>
+        get() {
+            val enabledMobile = apps.filter { it.isEnabled && it.platforms.contains("android") }
+            if (isAdmin || !isDemoMode) return enabledMobile
+            // Demo mode member preview: show only public apps + demo-granted restricted apps
+            return enabledMobile.filter {
+                it.accessScope == "all" || DemoData.demoGrantedRestrictedAppIds.contains(it.id)
+            }
+        }
+}
 
 class NexusViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SessionStore(application)
@@ -121,15 +134,21 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                         session = session
                     )
                 }
-                _uiState.update {
-                    it.copy(
+                _uiState.update { state ->
+                    val nextTab = if (!data.profile.isAdmin && state.currentTab == MainTab.MANAGE) {
+                        MainTab.APPS
+                    } else {
+                        state.currentTab
+                    }
+                    state.copy(
                         isLoading = false,
                         isDemoMode = data.isDemoMode,
                         cookieDomain = data.cookieDomain,
                         profile = data.profile,
+                        currentTab = nextTab,
                         categories = data.categories.sortedBy { c -> c.sortOrder },
                         apps = data.apps,
-                        toastMessage = "已同步 ${data.cookieDomain} 同域免登会话"
+                        toastMessage = "已同步 ${data.cookieDomain} 同域免登会话（${data.profile.roleLabel}）"
                     )
                 }
             }.onFailure { err ->
@@ -167,6 +186,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     isLoggedIn = false,
+                    currentTab = MainTab.APPS,
                     activeWebViewApp = null,
                     currentAccessToken = "",
                     toastMessage = "已退出登录并清理主域 Cookie"
@@ -175,11 +195,46 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectTab(tab: MainTab) = _uiState.update { it.copy(currentTab = tab) }
+    fun selectTab(tab: MainTab) {
+        if (tab == MainTab.MANAGE && !_uiState.value.isAdmin) {
+            showToast("权限不足：仅管理员可管理应用")
+            return
+        }
+        _uiState.update { it.copy(currentTab = tab) }
+    }
+
     fun selectCategory(id: String) = _uiState.update { it.copy(selectedCategoryId = id) }
     fun updateSearch(q: String) = _uiState.update { it.copy(searchQuery = q) }
     fun openWebView(app: IntegratedApp) = _uiState.update { it.copy(activeWebViewApp = app) }
     fun closeWebView() = _uiState.update { it.copy(activeWebViewApp = null) }
+
+    fun toggleDemoRole() {
+        val state = _uiState.value
+        if (!state.isDemoMode) return
+        val nextRole = if (state.isAdmin) "member" else "owner"
+        val nextProfile = if (nextRole == "member") {
+            state.profile.copy(
+                id = "demo-user-002",
+                displayName = "Lin Studio",
+                email = "lin@nexushub.dev",
+                role = "member"
+            )
+        } else {
+            DemoData.bootstrap.profile
+        }
+        _uiState.update {
+            it.copy(
+                profile = nextProfile,
+                currentTab = if (nextRole == "member" && it.currentTab == MainTab.MANAGE) {
+                    MainTab.APPS
+                } else {
+                    it.currentTab
+                },
+                selectedCategoryId = "all",
+                toastMessage = "演示身份已切换为：${nextProfile.roleLabel}"
+            )
+        }
+    }
 
     fun toggleDarkTheme() {
         val next = !_uiState.value.darkTheme
@@ -199,25 +254,121 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleAppEnabled(appId: String) {
-        _uiState.update { state ->
-            state.copy(
-                apps = state.apps.map {
-                    if (it.id == appId) it.copy(isEnabled = !it.isEnabled) else it
-                }
+        val state = _uiState.value
+        if (!state.isAdmin) {
+            showToast("权限不足：仅管理员可修改应用状态")
+            return
+        }
+        val target = state.apps.find { it.id == appId } ?: return
+        val nextEnabled = !target.isEnabled
+
+        _uiState.update { s ->
+            s.copy(
+                apps = s.apps.map { if (it.id == appId) it.copy(isEnabled = nextEnabled) else it }
             )
+        }
+
+        if (repository.isSupabaseConfigured && state.currentAccessToken.isNotBlank()) {
+            viewModelScope.launch {
+                repository.patchApp(state.currentAccessToken, appId, isEnabled = nextEnabled)
+                    .onSuccess { updated ->
+                        _uiState.update { s ->
+                            s.copy(
+                                apps = s.apps.map { if (it.id == appId) updated else it },
+                                toastMessage = "应用状态已同步云端"
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        _uiState.update { s ->
+                            s.copy(
+                                apps = s.apps.map { if (it.id == appId) target else it },
+                                toastMessage = err.message ?: "同步失败"
+                            )
+                        }
+                    }
+            }
         }
     }
 
-    fun addQuickApp(name: String, url: String, authMode: String) {
+    fun toggleAppAccessScope(appId: String) {
+        val state = _uiState.value
+        if (!state.isAdmin) {
+            showToast("权限不足：仅管理员可调整应用访问范围")
+            return
+        }
+        val target = state.apps.find { it.id == appId } ?: return
+        val nextScope = if (target.accessScope == "all") "restricted" else "all"
+
+        _uiState.update { s ->
+            s.copy(
+                apps = s.apps.map { if (it.id == appId) it.copy(accessScope = nextScope) else it },
+                toastMessage = "已设为「${if (nextScope == "all") "全员可见" else "仅授权可见"}」"
+            )
+        }
+
+        if (repository.isSupabaseConfigured && state.currentAccessToken.isNotBlank()) {
+            viewModelScope.launch {
+                repository.patchApp(state.currentAccessToken, appId, accessScope = nextScope)
+                    .onSuccess { updated ->
+                        _uiState.update { s ->
+                            s.copy(apps = s.apps.map { if (it.id == appId) updated else it })
+                        }
+                    }
+                    .onFailure { err ->
+                        _uiState.update { s ->
+                            s.copy(
+                                apps = s.apps.map { if (it.id == appId) target else it },
+                                toastMessage = err.message ?: "更新访问权限失败"
+                            )
+                        }
+                    }
+            }
+        }
+    }
+
+    fun addQuickApp(name: String, url: String, authMode: String, accessScope: String = "restricted") {
+        val state = _uiState.value
+        if (!state.isAdmin) {
+            showToast("权限不足：仅管理员可添加应用")
+            return
+        }
+
+        if (repository.isSupabaseConfigured && state.currentAccessToken.isNotBlank()) {
+            viewModelScope.launch {
+                val res = repository.createApp(
+                    accessToken = state.currentAccessToken,
+                    name = name,
+                    url = url,
+                    authMode = authMode,
+                    accessScope = accessScope,
+                    categoryId = state.categories.firstOrNull()?.id
+                )
+                res.onSuccess { created ->
+                    _uiState.update {
+                        it.copy(
+                            apps = listOf(created) + it.apps,
+                            currentTab = MainTab.APPS,
+                            toastMessage = "已添加「${created.name}」并同步云端"
+                        )
+                    }
+                }.onFailure { err ->
+                    showToast(err.message ?: "添加应用失败")
+                }
+            }
+            return
+        }
+
         val newApp = IntegratedApp(
             id = "app-${System.currentTimeMillis()}",
-            categoryId = _uiState.value.categories.firstOrNull()?.id,
+            categoryId = state.categories.firstOrNull()?.id,
             name = name.trim(),
             description = "移动端快捷集成的 Web 应用",
             url = url.trim(),
             icon = "sparkles",
             accentColor = "#4f46e5",
             authMode = authMode,
+            accessScope = accessScope,
             androidConfig = AndroidAppConfig(
                 showToolbar = true,
                 pullToRefresh = true,

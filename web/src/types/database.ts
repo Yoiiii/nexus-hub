@@ -1,4 +1,6 @@
 export type AuthMode = 'same_domain_cookie' | 'webview_bridge' | 'none';
+export type AccessScope = 'all' | 'restricted';
+export type UserRole = 'owner' | 'admin' | 'member';
 export type Platform = 'web' | 'android';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type WebOpenMode = 'new_tab' | 'same_tab';
@@ -16,10 +18,28 @@ export interface Profile {
   display_name: string;
   bio: string;
   avatar_url: string | null;
-  role: 'owner' | 'admin' | 'member';
+  role: UserRole;
   preferences: UserPreferences;
   created_at: string;
   updated_at: string;
+}
+
+export interface MemberSummary {
+  id: string;
+  email: string;
+  display_name: string;
+  bio: string;
+  avatar_url: string | null;
+  role: UserRole;
+  created_at: string;
+}
+
+export interface AppPermission {
+  id: string;
+  app_id: string;
+  user_id: string;
+  granted_by: string | null;
+  created_at: string;
 }
 
 export interface AppCategory {
@@ -54,6 +74,7 @@ export interface IntegratedApp {
   icon: string;
   accent_color: string;
   auth_mode: AuthMode;
+  access_scope: AccessScope;
   platforms: Platform[];
   web_config: WebAppConfig;
   android_config: AndroidAppConfig;
@@ -85,4 +106,6 @@ export interface WorkspaceBootstrapData {
   categories: AppCategory[];
   apps: IntegratedApp[];
   devices: UserDevice[];
+  members: MemberSummary[];
+  permissions: AppPermission[];
 }

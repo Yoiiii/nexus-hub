@@ -55,6 +55,7 @@ import com.nexushub.app.ui.components.SatinAppIcon
 @Composable
 fun AppsHomeScreen(
     cookieDomain: String,
+    isAdmin: Boolean,
     darkTheme: Boolean,
     searchQuery: String,
     selectedCategoryId: String,
@@ -129,7 +130,7 @@ fun AppsHomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "原生容器 · ${mobileApps.size} 个可用应用",
+                            text = "${if (isAdmin) "管理员" else "已授权"} · ${mobileApps.size} 个可用应用",
                             fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -341,7 +342,38 @@ fun AppsHomeScreen(
             )
         }
 
-        // App List
+        // App List or Empty State
+        if (filteredApps.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isAdmin) "当前分类暂无可用应用" else "暂无已授权访问的应用",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (isAdmin) "请前往「管理」标签添加或启用应用" else "请联系管理员为你开通对应应用的访问权限",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         items(filteredApps, key = { it.id }) { app ->
             Surface(
                 shape = RoundedCornerShape(16.dp),

@@ -43,8 +43,10 @@ import com.nexushub.app.data.UserProfile
 fun ProfileScreen(
     profile: UserProfile,
     cookieDomain: String,
+    isDemoMode: Boolean,
     darkTheme: Boolean,
     biometricEnabled: Boolean,
+    onToggleDemoRole: () -> Unit,
     onToggleDarkTheme: () -> Unit,
     onToggleBiometric: () -> Unit,
     onClearCache: () -> Unit,
@@ -103,7 +105,26 @@ fun ProfileScreen(
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
-                        Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(profile.displayName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (profile.isAdmin) Color(0xFF6366F1).copy(alpha = 0.14f)
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = profile.roleLabel,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (profile.isAdmin) Color(0xFF4F46E5)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         Text(
                             profile.email,
                             fontSize = 12.5.sp,
@@ -131,6 +152,15 @@ fun ProfileScreen(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
             ) {
                 Column {
+                    if (isDemoMode) {
+                        SettingSwitchRow(
+                            title = "演示模式：管理员视角",
+                            subtitle = "关闭后可预览普通成员隐藏管理 Tab 与权限过滤效果",
+                            checked = profile.isAdmin,
+                            onCheckedChange = { onToggleDemoRole() }
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                     SettingSwitchRow(
                         title = "生物识别应用锁",
                         subtitle = "调用 Android BiometricPrompt 快捷解锁",

@@ -88,6 +88,77 @@ class NexusRepository {
             }
         }
 
+    suspend fun createApp(
+        accessToken: String,
+        name: String,
+        url: String,
+        authMode: String,
+        accessScope: String,
+        categoryId: String?
+    ): Result<IntegratedApp> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = buildJsonObject {
+                put("name", name.trim())
+                put("url", url.trim())
+                put("description", "移动端快捷集成的 Web 应用")
+                put("auth_mode", authMode)
+                put("access_scope", accessScope)
+                put("icon", "sparkles")
+                put("accent_color", "#4f46e5")
+                put("is_pinned", true)
+                if (!categoryId.isNullOrBlank()) {
+                    put("category_id", categoryId)
+                }
+            }.toString()
+
+            val endpoint = "${BuildConfig.HUB_BASE_URL.trimEnd('/')}/api/apps"
+            val request = Request.Builder()
+                .url(endpoint)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error("添加应用失败 (${response.code})")
+                }
+                json.decodeFromString<SingleAppResponse>(body).app
+            }
+        }
+    }
+
+    suspend fun patchApp(
+        accessToken: String,
+        appId: String,
+        isEnabled: Boolean? = null,
+        accessScope: String? = null
+    ): Result<IntegratedApp> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = buildJsonObject {
+                if (isEnabled != null) put("is_enabled", isEnabled)
+                if (accessScope != null) put("access_scope", accessScope)
+            }.toString()
+
+            val endpoint = "${BuildConfig.HUB_BASE_URL.trimEnd('/')}/api/apps/$appId"
+            val request = Request.Builder()
+                .url(endpoint)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .patch(payload.toRequestBody(jsonMediaType))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error("更新应用失败 (${response.code})")
+                }
+                json.decodeFromString<SingleAppResponse>(body).app
+            }
+        }
+    }
+
     suspend fun signOutRemote(accessToken: String) = withContext(Dispatchers.IO) {
         if (!isSupabaseConfigured) return@withContext
         runCatching {

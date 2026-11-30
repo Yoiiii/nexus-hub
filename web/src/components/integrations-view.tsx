@@ -1,14 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   FolderKanban,
+  Globe,
+  Lock,
   Monitor,
   Pencil,
   Plus,
+  ShieldAlert,
   Smartphone,
   Trash2,
   X,
@@ -16,7 +20,7 @@ import {
 import { useWorkspace, type AppDraftInput } from '@/components/workspace-context';
 import { APP_ICON_KEYS, AppGlyph, SatinAppIcon } from '@/lib/icons';
 import { ACCENT_COLORS, AUTH_MODE_META, cn, getIconGradient } from '@/lib/utils';
-import type { AuthMode, IntegratedApp, Platform } from '@/types/database';
+import type { AccessScope, AuthMode, IntegratedApp, Platform } from '@/types/database';
 
 const EMPTY_DRAFT: AppDraftInput = {
   name: '',
@@ -26,6 +30,8 @@ const EMPTY_DRAFT: AppDraftInput = {
   icon: 'globe',
   accent_color: '#4f46e5',
   auth_mode: 'same_domain_cookie',
+  access_scope: 'restricted',
+  allowed_user_ids: [],
   platforms: ['web', 'android'],
   web_config: { open_mode: 'new_tab' },
   android_config: {
@@ -39,8 +45,11 @@ const EMPTY_DRAFT: AppDraftInput = {
 export function IntegrationsView() {
   const searchParams = useSearchParams();
   const {
+    isAdmin,
     categories,
     apps,
+    members,
+    permissions,
     createApp,
     updateApp,
     deleteApp,
@@ -57,15 +66,14 @@ export function IntegrationsView() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingText, setRenamingText] = useState('');
 
-  useEffect(() => {
-    if (searchParams.get('new') === '1') {
-      openCreateModal();
-    }
-  }, [searchParams]);
-
   const sortedCategories = useMemo(
     () => [...categories].sort((a, b) => a.sort_order - b.sort_order),
     [categories]
+  );
+
+  const regularMembers = useMemo(
+    () => members.filter((m) => m.role === 'member'),
+    [members]
   );
 
   const categoryNameMap = useMemo(
@@ -73,15 +81,57 @@ export function IntegrationsView() {
     [categories]
   );
 
+  const permissionCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    const memberIds = new Set(regularMembers.map((m) => m.id));
+    for (const p of permissions) {
+      if (memberIds.has(p.user_id)) {
+        map.set(p.app_id, (map.get(p.app_id) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [permissions, regularMembers]);
+
   const openCreateModal = () => {
     setDraft({
       ...EMPTY_DRAFT,
       category_id: sortedCategories[0]?.id ?? null,
+      allowed_user_ids: [],
     });
     setEditingApp('new');
   };
 
+  useEffect(() => {
+    if (isAdmin && searchParams.get('new') === '1') {
+      openCreateModal();
+    }
+  }, [isAdmin, searchParams]);
+
+  if (!isAdmin) {
+    return (
+      <div className="nexus-card mx-auto mt-10 max-w-md rounded-2xl p-8 text-center">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/10 text-red-500">
+          <ShieldAlert className="h-6 w-6" />
+        </div>
+        <h1 className="text-lg font-bold">仅管理员可访问</h1>
+        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+          你当前为普通成员角色，无法添加、编辑应用或调整分类配置。如需开通应用权限请联系管理员。
+        </p>
+        <Link
+          href="/"
+          className="nexus-btn-primary mt-5 inline-flex h-9 items-center rounded-[10px] px-4 text-xs font-semibold"
+        >
+          返回应用工作台
+        </Link>
+      </div>
+    );
+  }
+
   const openEditModal = (app: IntegratedApp) => {
+    const grantedUsers = permissions
+      .filter((p) => p.app_id === app.id)
+      .map((p) => p.user_id);
+
     setDraft({
       name: app.name,
       url: app.url,
@@ -90,6 +140,8 @@ export function IntegrationsView() {
       icon: app.icon,
       accent_color: app.accent_color,
       auth_mode: app.auth_mode,
+      access_scope: app.access_scope ?? 'restricted',
+      allowed_user_ids: grantedUsers,
       platforms: app.platforms,
       web_config: app.web_config,
       android_config: app.android_config,
@@ -102,6 +154,19 @@ export function IntegrationsView() {
       const exists = prev.platforms.includes(p);
       const next = exists ? prev.platforms.filter((x) => x !== p) : [...prev.platforms, p];
       return { ...prev, platforms: next.length ? next : ['web'] };
+    });
+  };
+
+  const toggleAllowedUser = (userId: string) => {
+    setDraft((prev) => {
+      const current = prev.allowed_user_ids ?? [];
+      const exists = current.includes(userId);
+      return {
+        ...prev,
+        allowed_user_ids: exists
+          ? current.filter((id) => id !== userId)
+          : [...current, userId],
+      };
     });
   };
 
@@ -138,7 +203,7 @@ export function IntegrationsView() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Web 应用集成与分类管理</h1>
           <p className="mt-1 text-[13.5px] text-[var(--text-muted)]">
-            配置子应用入口、同域免登、Android 原生 WebView 选项，以及首页分类标签排序
+            配置子应用入口、访问可见范围、同域免登与 Android 原生 WebView 选项（仅管理员可见）
           </p>
         </div>
 
@@ -170,6 +235,7 @@ export function IntegrationsView() {
               <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <th className="px-4 py-3">应用名称与入口</th>
                 <th className="px-4 py-3">分类</th>
+                <th className="px-4 py-3">访问权限</th>
                 <th className="px-4 py-3">权鉴模式</th>
                 <th className="px-4 py-3">生效端</th>
                 <th className="px-4 py-3">启用</th>
@@ -182,6 +248,7 @@ export function IntegrationsView() {
                 const catName = app.category_id
                   ? categoryNameMap.get(app.category_id) ?? '未分类'
                   : '未分类';
+                const grantedCount = permissionCountMap.get(app.id) ?? 0;
 
                 return (
                   <tr
@@ -205,12 +272,28 @@ export function IntegrationsView() {
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
+                      {app.access_scope === 'all' ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                          <Globe className="h-3 w-3" />
+                          全员可见
+                        </span>
+                      ) : (
+                        <Link
+                          href="/admin"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                        >
+                          <Lock className="h-3 w-3" />
+                          仅授权 ({grantedCount} 名成员)
+                        </Link>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5">
                       <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
                         <span
                           className="h-1.5 w-1.5 rounded-full"
                           style={{ backgroundColor: auth.color }}
                         />
-                        {auth.label}
+                        {auth.short}
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
@@ -281,7 +364,7 @@ export function IntegrationsView() {
           onClick={() => setEditingApp(null)}
         >
           <div
-            className="nexus-card max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-[18px]"
+            className="nexus-card max-h-[90vh] w-full max-w-[580px] overflow-y-auto rounded-[18px]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
@@ -357,6 +440,93 @@ export function IntegrationsView() {
                     placeholder="一句话描述该应用的用途"
                     className="nexus-input w-full rounded-[9px] px-3 py-2 text-sm"
                   />
+                </div>
+
+                {/* Access Scope & Member Authorization */}
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5">
+                  <label className="mb-2 block text-xs font-semibold text-[var(--text)]">
+                    访问权限控制
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['restricted', '仅指定用户可访问', '除管理员外需勾选授权'],
+                        ['all', '全员可访问', '所有已登录成员可见'],
+                      ] as const
+                    ).map(([scopeKey, title, desc]) => {
+                      const active = draft.access_scope === scopeKey;
+                      return (
+                        <button
+                          key={scopeKey}
+                          type="button"
+                          onClick={() =>
+                            setDraft({ ...draft, access_scope: scopeKey as AccessScope })
+                          }
+                          className={cn(
+                            'rounded-xl border p-2.5 text-left transition-all',
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--surface)] shadow-sm'
+                              : 'border-[var(--border)] bg-transparent opacity-75 hover:opacity-100'
+                          )}
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            {scopeKey === 'all' ? (
+                              <Globe className="h-3.5 w-3.5 text-emerald-500" />
+                            ) : (
+                              <Lock className="h-3.5 w-3.5 text-amber-500" />
+                            )}
+                            {title}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                            {desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {draft.access_scope === 'restricted' && (
+                    <div className="mt-3 border-t border-[var(--border)] pt-3">
+                      <div className="mb-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                        <span>勾选授权成员（管理员默认拥有全部权限）</span>
+                        <span>已选 {(draft.allowed_user_ids ?? []).length} 人</span>
+                      </div>
+                      {regularMembers.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-xs text-[var(--text-muted)]">
+                          当前暂无普通成员账号，新用户注册后可在「成员与权限」中随时授权。
+                        </div>
+                      ) : (
+                        <div className="max-h-36 space-y-1.5 overflow-y-auto">
+                          {regularMembers.map((member) => {
+                            const checked = (draft.allowed_user_ids ?? []).includes(member.id);
+                            return (
+                              <label
+                                key={member.id}
+                                className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleAllowedUser(member.id)}
+                                  />
+                                  <span className="font-medium">{member.display_name}</span>
+                                  <span className="text-[11px] text-[var(--text-muted)]">
+                                    {member.email}
+                                  </span>
+                                </span>
+                                {checked && (
+                                  <span className="text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                    已授权
+                                  </span>
+                                )}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div>

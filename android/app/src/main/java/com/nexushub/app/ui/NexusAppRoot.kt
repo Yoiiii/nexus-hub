@@ -76,20 +76,24 @@ fun NexusAppRoot(vm: NexusViewModel = viewModel()) {
                     onToast = vm::showToast
                 )
             } else {
-                // Main 3-Tab Shell
+                // Main Shell (3 Tabs for Admins, 2 Tabs for Regular Members)
+                val effectiveTab =
+                    if (state.currentTab == MainTab.MANAGE && !state.isAdmin) MainTab.APPS else state.currentTab
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .statusBarsPadding()
                 ) {
-                    when (state.currentTab) {
+                    when (effectiveTab) {
                         MainTab.APPS -> AppsHomeScreen(
                             cookieDomain = state.cookieDomain,
+                            isAdmin = state.isAdmin,
                             darkTheme = state.darkTheme,
                             searchQuery = state.searchQuery,
                             selectedCategoryId = state.selectedCategoryId,
                             categories = state.categories,
-                            apps = state.apps,
+                            apps = state.visibleAppsForLauncher,
                             onSearchChange = vm::updateSearch,
                             onCategorySelect = vm::selectCategory,
                             onToggleTheme = vm::toggleDarkTheme,
@@ -99,13 +103,16 @@ fun NexusAppRoot(vm: NexusViewModel = viewModel()) {
                         MainTab.MANAGE -> ManageAppsScreen(
                             apps = state.apps,
                             onToggleEnabled = vm::toggleAppEnabled,
+                            onToggleAccessScope = vm::toggleAppAccessScope,
                             onAddApp = vm::addQuickApp
                         )
                         MainTab.PROFILE -> ProfileScreen(
                             profile = state.profile,
                             cookieDomain = state.cookieDomain,
+                            isDemoMode = state.isDemoMode,
                             darkTheme = state.darkTheme,
                             biometricEnabled = state.biometricEnabled,
+                            onToggleDemoRole = vm::toggleDemoRole,
                             onToggleDarkTheme = vm::toggleDarkTheme,
                             onToggleBiometric = vm::toggleBiometric,
                             onClearCache = vm::clearWebViewCache,
@@ -115,7 +122,8 @@ fun NexusAppRoot(vm: NexusViewModel = viewModel()) {
 
                     // Floating Minimalist Bottom Dock
                     FloatingBottomDock(
-                        currentTab = state.currentTab,
+                        currentTab = effectiveTab,
+                        isAdmin = state.isAdmin,
                         onSelect = vm::selectTab,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -152,6 +160,7 @@ fun NexusAppRoot(vm: NexusViewModel = viewModel()) {
 @Composable
 private fun FloatingBottomDock(
     currentTab: MainTab,
+    isAdmin: Boolean,
     onSelect: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -177,13 +186,15 @@ private fun FloatingBottomDock(
                 onClick = { onSelect(MainTab.APPS) },
                 modifier = Modifier.weight(1f)
             )
-            DockItem(
-                label = "管理",
-                icon = Icons.Rounded.Layers,
-                selected = currentTab == MainTab.MANAGE,
-                onClick = { onSelect(MainTab.MANAGE) },
-                modifier = Modifier.weight(1f)
-            )
+            if (isAdmin) {
+                DockItem(
+                    label = "管理",
+                    icon = Icons.Rounded.Layers,
+                    selected = currentTab == MainTab.MANAGE,
+                    onClick = { onSelect(MainTab.MANAGE) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
             DockItem(
                 label = "我的",
                 icon = Icons.Rounded.Person,

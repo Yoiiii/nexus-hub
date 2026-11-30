@@ -44,8 +44,11 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+  const hasBearerHeader = Boolean(
+    pathname.startsWith('/api/') && request.headers.get('authorization')?.startsWith('Bearer ')
+  );
 
-  if (!user && !isPublic) {
+  if (!user && !isPublic && !hasBearerHeader) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

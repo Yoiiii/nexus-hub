@@ -1,6 +1,8 @@
 package com.nexushub.app.data
 
 object DemoData {
+    val demoGrantedRestrictedAppIds = setOf("app-2")
+
     val bootstrap = BootstrapResponse(
         isDemoMode = true,
         cookieDomain = ".nexushub.dev",
@@ -29,6 +31,7 @@ object DemoData {
                 icon = "book",
                 accentColor = "#4f46e5",
                 authMode = "same_domain_cookie",
+                accessScope = "all",
                 androidConfig = AndroidAppConfig(showToolbar = true, pullToRefresh = true, enableJsBridge = true),
                 isPinned = true,
                 sortOrder = 10
@@ -43,6 +46,7 @@ object DemoData {
                 icon = "sparkles",
                 accentColor = "#7c3aed",
                 authMode = "webview_bridge",
+                accessScope = "restricted",
                 androidConfig = AndroidAppConfig(showToolbar = true, pullToRefresh = false, enableJsBridge = true),
                 isPinned = true,
                 sortOrder = 20
@@ -57,6 +61,7 @@ object DemoData {
                 icon = "chart",
                 accentColor = "#0284c7",
                 authMode = "same_domain_cookie",
+                accessScope = "restricted",
                 androidConfig = AndroidAppConfig(showToolbar = true, pullToRefresh = true, enableJsBridge = false),
                 isPinned = true,
                 sortOrder = 30
@@ -71,6 +76,7 @@ object DemoData {
                 icon = "activity",
                 accentColor = "#059669",
                 authMode = "webview_bridge",
+                accessScope = "restricted",
                 androidConfig = AndroidAppConfig(showToolbar = true, pullToRefresh = true, enableJsBridge = true),
                 isPinned = true,
                 sortOrder = 40
@@ -85,6 +91,7 @@ object DemoData {
                 icon = "checkCircle",
                 accentColor = "#ea580c",
                 authMode = "same_domain_cookie",
+                accessScope = "all",
                 androidConfig = AndroidAppConfig(showToolbar = false, pullToRefresh = true, enableJsBridge = true),
                 isPinned = false,
                 sortOrder = 50
@@ -99,6 +106,7 @@ object DemoData {
                 icon = "bookmark",
                 accentColor = "#0d9488",
                 authMode = "same_domain_cookie",
+                accessScope = "all",
                 androidConfig = AndroidAppConfig(showToolbar = true, pullToRefresh = true, enableJsBridge = false),
                 isPinned = false,
                 sortOrder = 60
@@ -113,6 +121,7 @@ object DemoData {
                 icon = "server",
                 accentColor = "#3f3f46",
                 authMode = "none",
+                accessScope = "restricted",
                 androidConfig = AndroidAppConfig(showToolbar = true, pullToRefresh = true, enableJsBridge = false),
                 isPinned = false,
                 sortOrder = 70

@@ -12,7 +12,8 @@ nexus-hub/
 │   └── index.html                              # 双端高保真可交互 HTML 原型
 ├── supabase/
 │   └── migrations/
-│       └── 20261128_init_nexushub.sql          # Supabase 建表、RLS 与新用户触发器
+│       ├── 20261128_init_nexushub.sql          # Supabase 建表、RLS 与新用户触发器
+│       └── 20261130_rbac_admin_permissions.sql # 管理员角色与按应用授权白名单 RLS 迁移
 ├── web/                                        # Next.js 15 + Supabase 工程
 └── android/                                    # Kotlin + Jetpack Compose + 原生 WebView 工程
 ```
@@ -27,8 +28,11 @@ node -v
 ```
 
 ### 2. 初始化 Supabase 数据库
-在你的 Supabase 项目 Dashboard -> **SQL Editor** 中，执行 [20261128_init_nexushub.sql](./supabase/migrations/20261128_init_nexushub.sql)。  
-该脚本会自动创建 `profiles`、`app_categories`、`integrated_apps`、`user_devices` 表，开启严格 RLS，并在新用户注册时自动初始化默认分类。
+在你的 Supabase 项目 Dashboard -> **SQL Editor** 中，依次执行：
+1. [20261128_init_nexushub.sql](./supabase/migrations/20261128_init_nexushub.sql)：创建基础表与触发器。
+2. [20261130_rbac_admin_permissions.sql](./supabase/migrations/20261130_rbac_admin_permissions.sql)：开启管理员角色（RBAC）与应用级白名单权限控制（`app_permissions`）。
+   - 首个注册用户自动成为 **超级管理员 (`owner`)**，后续注册用户默认为 **普通成员 (`member`)**。
+   - 管理员（`owner` / `admin`）可在 Web 端「集成与分类」「成员与权限」以及 Android 端「管理」中管理应用、切换「全员可见 / 仅授权可见」并勾选授权成员；普通成员仅能看到并进入已获授权的应用。
 
 ### 3. 配置环境变量
 ```bash

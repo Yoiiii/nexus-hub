@@ -12,27 +12,43 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import { useTheme } from '@/components/theme-provider';
 import { useWorkspace } from '@/components/workspace-context';
 import { SatinAppIcon } from '@/lib/icons';
 import { createClient } from '@/lib/supabase/client';
-import { AUTH_MODE_META, cn, getHost, getInitials } from '@/lib/utils';
-
-const NAV_ITEMS = [
-  { href: '/', label: '应用工作台', icon: LayoutGrid },
-  { href: '/integrations', label: '集成与分类', icon: Layers },
-  { href: '/settings', label: '账户与安全', icon: Settings },
-];
+import { AUTH_MODE_META, ROLE_META, cn, getHost, getInitials } from '@/lib/utils';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { isDemoMode, rootDomain, profile, apps, notify } = useWorkspace();
+  const {
+    isDemoMode,
+    rootDomain,
+    profile,
+    isAdmin,
+    accessibleApps,
+    members,
+    switchDemoPersona,
+    notify,
+  } = useWorkspace();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+
+  const navItems = useMemo(() => {
+    const items = [{ href: '/', label: '应用工作台', icon: LayoutGrid }];
+    if (isAdmin) {
+      items.push(
+        { href: '/integrations', label: '集成与分类', icon: Layers },
+        { href: '/admin', label: '成员与权限', icon: ShieldCheck }
+      );
+    }
+    items.push({ href: '/settings', label: '账户与安全', icon: Settings });
+    return items;
+  }, [isAdmin]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -50,26 +66,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const enabledAppsCount = useMemo(
-    () => apps.filter((a) => a.is_enabled && a.platforms.includes('web')).length,
-    [apps]
+    () => accessibleApps.filter((a) => a.platforms.includes('web')).length,
+    [accessibleApps]
   );
 
   const matchedApps = useMemo(() => {
     const q = cmdQuery.trim().toLowerCase();
-    return apps.filter(
+    return accessibleApps.filter(
       (a) =>
-        a.is_enabled &&
+        a.platforms.includes('web') &&
         (!q ||
           a.name.toLowerCase().includes(q) ||
           a.description.toLowerCase().includes(q) ||
           a.url.toLowerCase().includes(q))
     );
-  }, [apps, cmdQuery]);
+  }, [accessibleApps, cmdQuery]);
 
   const pageTitle =
-    NAV_ITEMS.find((item) =>
+    navItems.find((item) =>
       item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
     )?.label ?? '应用工作台';
+
+  const roleMeta = ROLE_META[profile.role];
 
   const handleSignOut = async () => {
     if (isDemoMode) {
@@ -79,8 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const supabase = createClient();
     await supabase.auth.signOut();
     notify('已退出登录并清理主域会话');
-    router.push('/login');
-    router.refresh();
+    window.location.assign('/login');
   };
 
   return (
@@ -92,8 +109,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <LayoutGrid className="h-4 w-4" />
           </div>
           <span className="text-[15px] font-bold tracking-tight">NexusHub</span>
-          <span className="rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-            Pro
+          <span
+            className="rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold"
+            style={{ color: roleMeta.color }}
+          >
+            {roleMeta.short}
           </span>
         </div>
 
@@ -101,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           工作空间
         </div>
         <nav className="flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active =
               item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
             const Icon = item.icon;
@@ -123,6 +143,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {enabledAppsCount}
                   </span>
                 )}
+                {item.href === '/admin' && (
+                  <span className="ml-auto rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
+                    {members.length}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -135,7 +160,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span>同域免登已激活</span>
           </div>
           <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-            Supabase Auth Cookie 自动在子域名间同步，支持 Android 原生 WebView。
+            {isAdmin
+              ? '管理员可配置全站应用与成员访问白名单，RLS 自动隔离未授权应用。'
+              : '仅展示你拥有访问权限的应用，同主域子应用自动免登。'}
           </p>
           <span className="mt-2 inline-block rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--accent)]">
             {rootDomain}
@@ -152,11 +179,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {getInitials(profile.display_name, profile.email)}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-semibold">
-                {profile.display_name}
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[13px] font-semibold">
+                  {profile.display_name}
+                </span>
               </div>
               <div className="truncate text-[11.5px] text-[var(--text-muted)]">
-                {profile.email}
+                {roleMeta.label} · {profile.email}
               </div>
             </div>
           </Link>
@@ -189,7 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="text-[15px] font-semibold tracking-tight">{pageTitle}</span>
             <span className="nexus-card hidden items-center gap-2 rounded-full px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] sm:inline-flex">
               <span className="pulse-dot h-2 w-2 rounded-full bg-emerald-500" />
-              {isDemoMode ? '演示模式 · 待接入 .env.local' : 'Supabase 会话已同步'}
+              {isDemoMode ? '演示模式 · 待接入 .env.local' : `身份：${roleMeta.label}`}
             </span>
           </div>
 
@@ -203,25 +232,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="nexus-card flex h-9 w-44 items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] sm:w-64"
             >
               <Search className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">搜索应用或命令...</span>
+              <span className="truncate">搜索有权限的应用...</span>
               <kbd className="ml-auto hidden rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-[10px] font-semibold sm:inline">
                 ⌘K
               </kbd>
             </button>
 
-            <Link
-              href="/integrations?new=1"
-              className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13px] font-medium"
-            >
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">添加应用</span>
-            </Link>
+            {isAdmin && (
+              <Link
+                href="/integrations?new=1"
+                className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13px] font-medium"
+              >
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">添加应用</span>
+              </Link>
+            )}
           </div>
         </header>
 
         {/* Mobile Nav Bar */}
-        <div className="flex gap-1 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 lg:hidden">
-          {NAV_ITEMS.map((item) => {
+        <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 lg:hidden">
+          {navItems.map((item) => {
             const active =
               item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
             return (
@@ -229,7 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  'rounded-lg px-3 py-1.5 text-xs font-medium',
+                  'shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium',
                   active
                     ? 'bg-[var(--bg-subtle)] font-semibold text-[var(--text)]'
                     : 'text-[var(--text-muted)]'
@@ -243,18 +274,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="mx-auto w-full max-w-[1140px] flex-1 px-5 py-7 lg:px-8">
           {isDemoMode && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-700 dark:text-indigo-300">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-700 dark:text-indigo-300">
               <span>
-                当前运行在<strong>本地演示模式</strong>：尚未检测到 Supabase 环境变量。复制{' '}
-                <code className="rounded bg-black/10 px-1.5 py-0.5 font-mono dark:bg-white/10">
-                  .env.example
-                </code>{' '}
-                为{' '}
-                <code className="rounded bg-black/10 px-1.5 py-0.5 font-mono dark:bg-white/10">
-                  .env.local
-                </code>{' '}
-                并填入 Supabase 凭据后即可启用真实统一鉴权与数据库存储。
+                当前运行在<strong>本地演示模式</strong>：可切换不同演示身份体验管理员与普通成员的权限隔离效果。
               </span>
+              {members.length > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <span className="opacity-80">演示身份：</span>
+                  {members.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => switchDemoPersona(m.id)}
+                      className={cn(
+                        'rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all',
+                        profile.id === m.id
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'bg-white/60 text-indigo-900 hover:bg-white dark:bg-black/30 dark:text-indigo-200'
+                      )}
+                    >
+                      {m.display_name} ({ROLE_META[m.role].short})
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           {children}
@@ -277,7 +320,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 autoFocus
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="搜索已集成应用、打开链接或执行快捷命令..."
+                placeholder="搜索已授权的应用或执行快捷命令..."
                 className="flex-1 bg-transparent text-sm outline-none"
               />
               <kbd className="rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
@@ -287,7 +330,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <div className="max-h-80 overflow-y-auto p-2">
               <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                已集成应用 ({matchedApps.length})
+                可访问应用 ({matchedApps.length})
               </div>
               {matchedApps.map((app) => (
                 <a
@@ -315,19 +358,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="mt-2 px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
                 快捷操作
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setCmdOpen(false);
-                  router.push('/integrations?new=1');
-                }}
-                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium hover:bg-[var(--bg-subtle)]"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--bg-subtle)]">
-                  <Plus className="h-4 w-4" />
-                </div>
-                <span>新建 Web 应用集成</span>
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCmdOpen(false);
+                    router.push('/integrations?new=1');
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium hover:bg-[var(--bg-subtle)]"
+                >
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--bg-subtle)]">
+                    <Plus className="h-4 w-4" />
+                  </div>
+                  <span>新建 Web 应用集成</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
