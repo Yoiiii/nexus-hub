@@ -1,6 +1,10 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { buildSharedCookieOptions, isSupabaseConfigured } from '@/lib/supabase/config';
+import {
+  buildSharedCookieOptions,
+  isSupabaseConfigured,
+  resolveSafeRedirectTarget,
+} from '@/lib/supabase/config';
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
@@ -59,8 +63,13 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && pathname === '/login') {
+    const target = resolveSafeRedirectTarget(request.nextUrl.searchParams.get('next'));
+    if (target.startsWith('http://') || target.startsWith('https://')) {
+      return NextResponse.redirect(target);
+    }
     const url = request.nextUrl.clone();
-    url.pathname = '/';
+    url.pathname = target;
+    url.search = '';
     return NextResponse.redirect(url);
   }
 

@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { Github, Globe, LayoutGrid, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/components/theme-provider';
 import { createClient } from '@/lib/supabase/client';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { isSupabaseConfigured, resolveSafeRedirectTarget } from '@/lib/supabase/config';
 
 type Mode = 'signin' | 'signup' | 'magic';
 
@@ -38,10 +38,17 @@ export default function LoginPage() {
         process.env.NEXT_PUBLIC_SITE_URL ||
         (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
 
+      const rawNext =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next')
+          : null;
+      const safeNext = resolveSafeRedirectTarget(rawNext);
+      const callbackUrl = `${siteUrl}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+
       if (mode === 'magic') {
         const { error } = await supabase.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: `${siteUrl}/auth/callback` },
+          options: { emailRedirectTo: callbackUrl },
         });
         if (error) throw error;
         setMessage({ type: 'success', text: '免密登录链接已发送，请查收邮箱。' });
@@ -49,7 +56,7 @@ export default function LoginPage() {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${siteUrl}/auth/callback` },
+          options: { emailRedirectTo: callbackUrl },
         });
         if (error) throw error;
         setMessage({
@@ -59,7 +66,7 @@ export default function LoginPage() {
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        window.location.assign('/');
+        window.location.assign(safeNext);
       }
     } catch (err) {
       setMessage({
@@ -78,9 +85,11 @@ export default function LoginPage() {
     }
     const supabase = createClient();
     const origin = window.location.origin;
+    const rawNext = new URLSearchParams(window.location.search).get('next');
+    const safeNext = resolveSafeRedirectTarget(rawNext);
     await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${origin}/auth/callback` },
+      options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(safeNext)}` },
     });
   };
 

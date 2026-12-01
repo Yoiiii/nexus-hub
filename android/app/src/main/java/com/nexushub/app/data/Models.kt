@@ -69,12 +69,19 @@ data class IntegratedApp(
 }
 
 @Serializable
+data class AuthSessionUser(
+    val id: String = "",
+    val email: String? = null
+)
+
+@Serializable
 data class AuthSession(
     @SerialName("access_token") val accessToken: String,
     @SerialName("refresh_token") val refreshToken: String,
     @SerialName("token_type") val tokenType: String = "bearer",
     @SerialName("expires_in") val expiresIn: Long = 3600,
-    @SerialName("expires_at") val expiresAt: Long = (System.currentTimeMillis() / 1000L) + 3600L
+    @SerialName("expires_at") val expiresAt: Long = (System.currentTimeMillis() / 1000L) + 3600L,
+    val user: AuthSessionUser? = null
 )
 
 @Serializable

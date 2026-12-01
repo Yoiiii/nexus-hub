@@ -49,3 +49,47 @@ export function buildSharedCookieOptions(
     ...(domain ? { domain } : {}),
   };
 }
+
+/**
+ * Validates a post-login `next` redirect target to prevent Open Redirect attacks.
+ * Allows:
+ *  1. Internal relative paths (e.g. "/integrations", "/admin")
+ *  2. Full URLs whose host matches the configured shared root domain (e.g. "https://ledger.yourdomain.com")
+ *  3. Localhost URLs in development (e.g. "http://localhost:3001")
+ */
+export function resolveSafeRedirectTarget(rawNext: string | null | undefined): string {
+  if (!rawNext) return '/';
+  const trimmed = rawNext.trim();
+  if (!trimmed) return '/';
+
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return '/';
+    }
+    const host = parsed.hostname.toLowerCase();
+
+    if (
+      process.env.NODE_ENV !== 'production' &&
+      (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost'))
+    ) {
+      return parsed.toString();
+    }
+
+    const configured = process.env.NEXT_PUBLIC_COOKIE_DOMAIN?.trim();
+    if (configured) {
+      const bareRoot = configured.replace(/^\./, '').toLowerCase();
+      if (host === bareRoot || host.endsWith(`.${bareRoot}`)) {
+        return parsed.toString();
+      }
+    }
+  } catch {
+    return '/';
+  }
+
+  return '/';
+}

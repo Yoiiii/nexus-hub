@@ -382,6 +382,16 @@ export function IntegrationsView() {
 
             <form onSubmit={handleSaveApp}>
               <div className="space-y-4 p-5">
+                {editingApp !== 'new' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-[11.5px]">
+                    <span className="text-[var(--text-muted)]">
+                      子应用鉴权标识 (<code className="font-mono">NEXUS_APP_ID</code>)
+                    </span>
+                    <code className="select-all rounded bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--text)]">
+                      {editingApp.id}
+                    </code>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
