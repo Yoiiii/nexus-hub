@@ -3,8 +3,11 @@ import { ThemeProvider } from '@/components/theme-provider';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'NexusHub — 统一应用门户与权鉴框架',
-  description: 'Next.js + Supabase 同主域免登应用门户，配套 Android 原生 WebView 容器',
+  title: {
+    default: 'NexusHub · 应用工作台',
+    template: '%s · NexusHub',
+  },
+  description: '统一应用工作台与多端免登门户',
 };
 
 export default function RootLayout({

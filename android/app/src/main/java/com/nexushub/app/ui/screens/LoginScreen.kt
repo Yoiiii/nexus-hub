@@ -49,6 +49,7 @@ import androidx.fragment.app.FragmentActivity
 fun LoginScreen(
     isLoading: Boolean,
     isDemoMode: Boolean,
+    hasSavedSession: Boolean,
     errorMessage: String?,
     biometricEnabled: Boolean,
     onSignIn: (String, String) -> Unit,
@@ -190,10 +191,11 @@ fun LoginScreen(
             }
         }
 
-        if (biometricEnabled) {
+        if (biometricEnabled && hasSavedSession) {
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedButton(
                 onClick = { launchBiometricPrompt() },
+                enabled = !isLoading,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()

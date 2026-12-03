@@ -70,6 +70,7 @@ fun NexusAppRoot(vm: NexusViewModel = viewModel()) {
                 LoginScreen(
                     isLoading = state.isLoading,
                     isDemoMode = state.isDemoMode,
+                    hasSavedSession = state.hasSavedSession,
                     errorMessage = state.errorMessage,
                     biometricEnabled = state.biometricEnabled,
                     onSignIn = vm::signIn,

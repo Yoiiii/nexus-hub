@@ -23,6 +23,7 @@ enum class MainTab { APPS, MANAGE, PROFILE }
 
 data class NexusUiState(
     val isLoggedIn: Boolean = false,
+    val hasSavedSession: Boolean = false,
     val isLoading: Boolean = false,
     val isDemoMode: Boolean = true,
     val errorMessage: String? = null,
@@ -59,8 +60,9 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(
         NexusUiState(
+            hasSavedSession = store.loadSession() != null,
             isDemoMode = !repository.isSupabaseConfigured,
-            isLoading = repository.isSupabaseConfigured && store.loadSession() != null,
+            isLoading = repository.isSupabaseConfigured && store.loadSession() != null && !store.isBiometricEnabled(),
             darkTheme = store.isDarkTheme(),
             biometricEnabled = store.isBiometricEnabled(),
             cookieDomain = BuildConfig.COOKIE_DOMAIN
@@ -75,12 +77,24 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     private fun restoreSession() {
         val saved = store.loadSession()
         if (saved != null) {
-            onAuthenticated(saved)
+            if (store.isBiometricEnabled()) {
+                // Require biometric verification on app launch when lock is enabled
+                _uiState.update {
+                    it.copy(
+                        isLoggedIn = false,
+                        hasSavedSession = true,
+                        isLoading = false
+                    )
+                }
+            } else {
+                onAuthenticated(saved)
+            }
         } else if (!repository.isSupabaseConfigured) {
             // In demo mode before local.properties is filled, enter workspace directly
             _uiState.update {
                 it.copy(
                     isLoggedIn = true,
+                    hasSavedSession = false,
                     isDemoMode = true,
                     profile = DemoData.bootstrap.profile,
                     categories = DemoData.bootstrap.categories,
@@ -96,6 +110,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             val result = repository.signInWithPassword(email, password)
             result.onSuccess { session ->
                 store.saveSession(session)
+                _uiState.update { it.copy(hasSavedSession = true) }
                 onAuthenticated(session)
             }.onFailure { err ->
                 _uiState.update {
@@ -111,7 +126,11 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             onAuthenticated(saved)
         } else {
             _uiState.update {
-                it.copy(isLoggedIn = true, toastMessage = "生物识别验证通过，已恢复统一会话")
+                it.copy(
+                    isLoggedIn = false,
+                    hasSavedSession = false,
+                    toastMessage = "尚未登录账号，请先使用邮箱密码登录"
+                )
             }
         }
     }
@@ -187,7 +206,14 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     isLoggedIn = false,
+                    hasSavedSession = false,
+                    isLoading = false,
                     currentTab = MainTab.APPS,
+                    selectedCategoryId = "all",
+                    searchQuery = "",
+                    profile = UserProfile(displayName = "", email = "", role = "member"),
+                    categories = emptyList(),
+                    apps = emptyList(),
                     activeWebViewApp = null,
                     currentAccessToken = "",
                     toastMessage = "已退出登录并清理主域 Cookie"
