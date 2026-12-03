@@ -6,6 +6,7 @@ import {
   Check,
   Globe,
   KeyRound,
+  Loader2,
   Lock,
   ShieldAlert,
   ShieldCheck,
@@ -36,6 +37,9 @@ export function AdminPermissionsView() {
   const [drawerMember, setDrawerMember] = useState<MemberSummary | null>(null);
   const [selectedAppIds, setSelectedAppIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [busyRoleMemberId, setBusyRoleMemberId] = useState<string | null>(null);
+  const [busyGrantKey, setBusyGrantKey] = useState<string | null>(null);
+  const [busyScopeAppId, setBusyScopeAppId] = useState<string | null>(null);
 
   const regularMembers = useMemo(
     () => members.filter((m) => m.role === 'member'),
@@ -103,14 +107,44 @@ export function AdminPermissionsView() {
   };
 
   const handleToggleUserAppGrant = async (appId: string, userId: string) => {
-    const currentUsers = permissions
-      .filter((p) => p.app_id === appId)
-      .map((p) => p.user_id);
-    const exists = currentUsers.includes(userId);
-    const nextUsers = exists
-      ? currentUsers.filter((id) => id !== userId)
-      : [...currentUsers, userId];
-    await setAppPermissions(appId, nextUsers);
+    const key = `${appId}:${userId}`;
+    if (busyGrantKey === key) return;
+    setBusyGrantKey(key);
+    try {
+      const currentUsers = permissions
+        .filter((p) => p.app_id === appId)
+        .map((p) => p.user_id);
+      const exists = currentUsers.includes(userId);
+      const nextUsers = exists
+        ? currentUsers.filter((id) => id !== userId)
+        : [...currentUsers, userId];
+      await setAppPermissions(appId, nextUsers);
+    } finally {
+      setBusyGrantKey(null);
+    }
+  };
+
+  const handleSwitchAppScope = async (
+    appId: string,
+    grantedIds: Set<string>,
+    nextScope: 'all' | 'restricted'
+  ) => {
+    if (busyScopeAppId === appId) return;
+    setBusyScopeAppId(appId);
+    try {
+      await setAppPermissions(appId, Array.from(grantedIds), nextScope);
+    } finally {
+      setBusyScopeAppId(null);
+    }
+  };
+
+  const handleRoleChange = async (memberId: string, role: UserRole) => {
+    setBusyRoleMemberId(memberId);
+    try {
+      await updateMemberRole(memberId, role);
+    } finally {
+      setBusyRoleMemberId(null);
+    }
   };
 
   return (
@@ -248,17 +282,23 @@ export function AdminPermissionsView() {
 
                       <td className="px-4 py-3.5">
                         {canEditRole ? (
-                          <select
-                            value={member.role}
-                            onChange={(e) =>
-                              void updateMemberRole(member.id, e.target.value as UserRole)
-                            }
-                            className="nexus-input rounded-lg px-2.5 py-1 text-xs font-medium"
-                          >
-                            <option value="member">普通成员 (Member)</option>
-                            <option value="admin">管理员 (Admin)</option>
-                            {isOwner && <option value="owner">超级管理员 (Owner)</option>}
-                          </select>
+                          <div className="inline-flex items-center gap-2">
+                            <select
+                              value={member.role}
+                              disabled={busyRoleMemberId === member.id}
+                              onChange={(e) =>
+                                void handleRoleChange(member.id, e.target.value as UserRole)
+                              }
+                              className="nexus-input rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-60"
+                            >
+                              <option value="member">普通成员 (Member)</option>
+                              <option value="admin">管理员 (Admin)</option>
+                              {isOwner && <option value="owner">超级管理员 (Owner)</option>}
+                            </select>
+                            {busyRoleMemberId === member.id && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
+                            )}
+                          </div>
                         ) : (
                           <span
                             className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold"
@@ -341,32 +381,38 @@ export function AdminPermissionsView() {
                   <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-1">
                     <button
                       type="button"
-                      onClick={() =>
-                        void setAppPermissions(app.id, Array.from(grantedIds), 'all')
-                      }
+                      disabled={busyScopeAppId === app.id}
+                      onClick={() => void handleSwitchAppScope(app.id, grantedIds, 'all')}
                       className={cn(
-                        'inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all',
+                        'inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-60',
                         isPublic
                           ? 'nexus-card font-semibold text-emerald-600 dark:text-emerald-400'
                           : 'text-[var(--text-muted)]'
                       )}
                     >
-                      <Globe className="h-3 w-3" />
+                      {busyScopeAppId === app.id && !isPublic ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Globe className="h-3 w-3" />
+                      )}
                       全员可见
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        void setAppPermissions(app.id, Array.from(grantedIds), 'restricted')
-                      }
+                      disabled={busyScopeAppId === app.id}
+                      onClick={() => void handleSwitchAppScope(app.id, grantedIds, 'restricted')}
                       className={cn(
-                        'inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all',
+                        'inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-60',
                         !isPublic
                           ? 'nexus-card font-semibold text-amber-600 dark:text-amber-400'
                           : 'text-[var(--text-muted)]'
                       )}
                     >
-                      <Lock className="h-3 w-3" />
+                      {busyScopeAppId === app.id && isPublic ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Lock className="h-3 w-3" />
+                      )}
                       仅授权可见
                     </button>
                   </div>
@@ -385,19 +431,25 @@ export function AdminPermissionsView() {
                       <div className="flex flex-wrap gap-2">
                         {regularMembers.map((member) => {
                           const granted = grantedIds.has(member.id);
+                          const isBusyChip = busyGrantKey === `${app.id}:${member.id}`;
                           return (
                             <button
                               key={member.id}
                               type="button"
+                              disabled={isBusyChip}
                               onClick={() => void handleToggleUserAppGrant(app.id, member.id)}
                               className={cn(
-                                'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all',
+                                'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all disabled:opacity-60',
                                 granted
                                   ? 'border-indigo-500/40 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
                                   : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                               )}
                             >
-                              {granted && <Check className="h-3.5 w-3.5" />}
+                              {isBusyChip ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                granted && <Check className="h-3.5 w-3.5" />
+                              )}
                               <span>{member.display_name}</span>
                               <span className="text-[10.5px] opacity-65">({member.email})</span>
                             </button>
@@ -515,8 +567,9 @@ export function AdminPermissionsView() {
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSaveMemberApps()}
-                className="nexus-btn-primary h-9 rounded-[9px] px-4 text-xs font-semibold disabled:opacity-60"
+                className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[9px] px-4 text-xs font-semibold disabled:opacity-60"
               >
+                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {saving ? '保存中...' : '保存权限分配'}
               </button>
             </div>

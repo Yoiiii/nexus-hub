@@ -69,6 +69,7 @@ fun NexusAppRoot(vm: NexusViewModel = viewModel()) {
             if (!state.isLoggedIn) {
                 LoginScreen(
                     isLoading = state.isLoading,
+                    isDemoMode = state.isDemoMode,
                     errorMessage = state.errorMessage,
                     biometricEnabled = state.biometricEnabled,
                     onSignIn = vm::signIn,
@@ -89,6 +90,7 @@ fun NexusAppRoot(vm: NexusViewModel = viewModel()) {
                         MainTab.APPS -> AppsHomeScreen(
                             cookieDomain = state.cookieDomain,
                             isAdmin = state.isAdmin,
+                            isLoading = state.isLoading,
                             darkTheme = state.darkTheme,
                             searchQuery = state.searchQuery,
                             selectedCategoryId = state.selectedCategoryId,

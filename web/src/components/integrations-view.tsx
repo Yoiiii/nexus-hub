@@ -8,6 +8,7 @@ import {
   ArrowUp,
   FolderKanban,
   Globe,
+  Loader2,
   Lock,
   Monitor,
   Pencil,
@@ -65,6 +66,10 @@ export function IntegrationsView() {
   const [newCatName, setNewCatName] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingText, setRenamingText] = useState('');
+  const [savingApp, setSavingApp] = useState(false);
+  const [busyAppIds, setBusyAppIds] = useState<Record<string, boolean>>({});
+  const [addingCat, setAddingCat] = useState(false);
+  const [busyCatId, setBusyCatId] = useState<string | null>(null);
 
   const sortedCategories = useMemo(
     () => [...categories].sort((a, b) => a.sort_order - b.sort_order),
@@ -172,28 +177,54 @@ export function IntegrationsView() {
 
   const handleSaveApp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingApp === 'new') {
-      await createApp(draft);
-    } else if (editingApp) {
-      await updateApp(editingApp.id, draft);
+    if (savingApp) return;
+    setSavingApp(true);
+    try {
+      if (editingApp === 'new') {
+        await createApp(draft);
+      } else if (editingApp) {
+        await updateApp(editingApp.id, draft);
+      }
+      setEditingApp(null);
+    } finally {
+      setSavingApp(false);
     }
-    setEditingApp(null);
+  };
+
+  const runAppAction = async (appId: string, fn: () => Promise<void>) => {
+    if (busyAppIds[appId]) return;
+    setBusyAppIds((prev) => ({ ...prev, [appId]: true }));
+    try {
+      await fn();
+    } finally {
+      setBusyAppIds((prev) => ({ ...prev, [appId]: false }));
+    }
   };
 
   const handleMoveCategory = async (index: number, delta: -1 | 1) => {
     const targetIndex = index + delta;
-    if (targetIndex < 0 || targetIndex >= sortedCategories.length) return;
+    if (targetIndex < 0 || targetIndex >= sortedCategories.length || busyCatId) return;
     const ids = sortedCategories.map((c) => c.id);
     const [moved] = ids.splice(index, 1);
     ids.splice(targetIndex, 0, moved);
-    await reorderCategories(ids);
+    setBusyCatId(moved);
+    try {
+      await reorderCategories(ids);
+    } finally {
+      setBusyCatId(null);
+    }
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCatName.trim()) return;
-    await createCategory(newCatName);
-    setNewCatName('');
+    if (!newCatName.trim() || addingCat) return;
+    setAddingCat(true);
+    try {
+      await createCategory(newCatName);
+      setNewCatName('');
+    } finally {
+      setAddingCat(false);
+    }
   };
 
   return (
@@ -313,9 +344,14 @@ export function IntegrationsView() {
                     <td className="px-4 py-3.5">
                       <button
                         type="button"
-                        onClick={() => updateApp(app.id, { is_enabled: !app.is_enabled })}
+                        disabled={Boolean(busyAppIds[app.id])}
+                        onClick={() =>
+                          void runAppAction(app.id, () =>
+                            updateApp(app.id, { is_enabled: !app.is_enabled })
+                          )
+                        }
                         className={cn(
-                          'relative h-[22px] w-[38px] rounded-full transition-colors',
+                          'relative h-[22px] w-[38px] rounded-full transition-colors disabled:opacity-60',
                           app.is_enabled ? 'bg-[var(--accent)]' : 'bg-zinc-300 dark:bg-zinc-700'
                         )}
                       >
@@ -331,21 +367,27 @@ export function IntegrationsView() {
                       <div className="inline-flex gap-1.5">
                         <button
                           type="button"
+                          disabled={Boolean(busyAppIds[app.id])}
                           onClick={() => openEditModal(app)}
-                          className="nexus-card inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium hover:border-[var(--border-strong)]"
+                          className="nexus-card inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium hover:border-[var(--border-strong)] disabled:opacity-60"
                         >
                           <Pencil className="h-3 w-3" /> 编辑
                         </button>
                         <button
                           type="button"
+                          disabled={Boolean(busyAppIds[app.id])}
                           onClick={() => {
                             if (window.confirm(`确认移除应用「${app.name}」吗？`)) {
-                              void deleteApp(app.id);
+                              void runAppAction(app.id, () => deleteApp(app.id));
                             }
                           }}
-                          className="inline-flex h-7 items-center rounded-lg border border-red-500/20 bg-red-500/10 px-2 text-xs text-red-500 hover:bg-red-500/20"
+                          className="inline-flex h-7 items-center rounded-lg border border-red-500/20 bg-red-500/10 px-2 text-xs text-red-500 hover:bg-red-500/20 disabled:opacity-60"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          {busyAppIds[app.id] ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
                         </button>
                       </div>
                     </td>
@@ -656,16 +698,19 @@ export function IntegrationsView() {
               <div className="flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--bg-subtle)] px-5 py-3.5">
                 <button
                   type="button"
+                  disabled={savingApp}
                   onClick={() => setEditingApp(null)}
-                  className="nexus-card h-9 rounded-[9px] px-4 text-xs font-medium"
+                  className="nexus-card h-9 rounded-[9px] px-4 text-xs font-medium disabled:opacity-60"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
-                  className="nexus-btn-primary h-9 rounded-[9px] px-4 text-xs font-semibold"
+                  disabled={savingApp}
+                  className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[9px] px-4 text-xs font-semibold disabled:opacity-60"
                 >
-                  {editingApp === 'new' ? '确认集成' : '保存更改'}
+                  {savingApp && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {savingApp ? '保存中...' : editingApp === 'new' ? '确认集成' : '保存更改'}
                 </button>
               </div>
             </form>
@@ -711,9 +756,11 @@ export function IntegrationsView() {
               />
               <button
                 type="submit"
-                className="nexus-btn-primary rounded-[9px] px-3.5 text-xs font-semibold"
+                disabled={addingCat}
+                className="nexus-btn-primary inline-flex items-center gap-1.5 rounded-[9px] px-3.5 text-xs font-semibold disabled:opacity-60"
               >
-                添加
+                {addingCat && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {addingCat ? '添加中' : '添加'}
               </button>
             </form>
 

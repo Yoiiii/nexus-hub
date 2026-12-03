@@ -33,9 +33,9 @@ data class NexusUiState(
     val currentTab: MainTab = MainTab.APPS,
     val selectedCategoryId: String = "all",
     val searchQuery: String = "",
-    val profile: UserProfile = DemoData.bootstrap.profile,
-    val categories: List<AppCategory> = DemoData.bootstrap.categories,
-    val apps: List<IntegratedApp> = DemoData.bootstrap.apps,
+    val profile: UserProfile = UserProfile(displayName = "", email = "", role = "member"),
+    val categories: List<AppCategory> = emptyList(),
+    val apps: List<IntegratedApp> = emptyList(),
     val activeWebViewApp: IntegratedApp? = null,
     val currentAccessToken: String = ""
 ) {
@@ -60,6 +60,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         NexusUiState(
             isDemoMode = !repository.isSupabaseConfigured,
+            isLoading = repository.isSupabaseConfigured && store.loadSession() != null,
             darkTheme = store.isDarkTheme(),
             biometricEnabled = store.isBiometricEnabled(),
             cookieDomain = BuildConfig.COOKIE_DOMAIN

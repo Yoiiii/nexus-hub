@@ -48,6 +48,7 @@ import androidx.fragment.app.FragmentActivity
 @Composable
 fun LoginScreen(
     isLoading: Boolean,
+    isDemoMode: Boolean,
     errorMessage: String?,
     biometricEnabled: Boolean,
     onSignIn: (String, String) -> Unit,
@@ -55,8 +56,8 @@ fun LoginScreen(
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var email by remember { mutableStateOf("alex@nexushub.dev") }
-    var password by remember { mutableStateOf("••••••••••••") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
 
     fun launchBiometricPrompt() {
         val activity = context as? FragmentActivity
@@ -140,6 +141,7 @@ fun LoginScreen(
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("邮箱账号") },
+                    placeholder = { Text("you@example.com") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -148,6 +150,7 @@ fun LoginScreen(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("密码") },
+                    placeholder = { Text("请输入登录密码") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     shape = RoundedCornerShape(12.dp),
@@ -164,7 +167,7 @@ fun LoginScreen(
 
                 Button(
                     onClick = { onSignIn(email, password) },
-                    enabled = !isLoading && email.isNotBlank(),
+                    enabled = !isLoading && (isDemoMode || (email.isNotBlank() && password.isNotBlank())),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,

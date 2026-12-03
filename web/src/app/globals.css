@@ -82,6 +82,10 @@ body {
   box-shadow: var(--shadow-card-hover), var(--inner-highlight);
 }
 
+.nexus-card-interactive:active {
+  transform: translateY(0) scale(0.99);
+}
+
 .nexus-glass {
   background: var(--surface-glass);
   backdrop-filter: blur(20px) saturate(160%);
@@ -89,15 +93,74 @@ body {
 }
 
 .nexus-btn-primary {
+  position: relative;
+  overflow: hidden;
   background: var(--primary-grad);
   color: var(--primary-fg);
   box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  transition: transform 0.15s ease, filter 0.15s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.16s ease,
+    box-shadow 0.18s ease,
+    opacity 0.15s ease;
 }
 
-.nexus-btn-primary:hover {
-  filter: brightness(1.06);
-  transform: translateY(-0.5px);
+.nexus-btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.nexus-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.nexus-btn-primary:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+
+.nexus-btn-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.965);
+  filter: brightness(0.97);
+}
+
+button:not(:disabled) {
+  transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease,
+    box-shadow 0.16s ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.965);
+}
+
+@keyframes nexus-top-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(25%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+.nexus-top-progress-bar {
+  animation: nexus-top-progress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .nexus-input {

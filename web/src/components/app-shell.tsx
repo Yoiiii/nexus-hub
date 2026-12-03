@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Layers,
   LayoutGrid,
+  Loader2,
   LogOut,
   Moon,
   Plus,
@@ -32,11 +33,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isAdmin,
     accessibleApps,
     members,
+    isSyncing,
     switchDemoPersona,
     notify,
   } = useWorkspace();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [navPendingHref, setNavPendingHref] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    setNavPendingHref(null);
+  }, [pathname]);
 
   const navItems = useMemo(() => {
     const items = [{ href: '/', label: '应用工作台', icon: LayoutGrid }];
@@ -90,18 +98,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const roleMeta = ROLE_META[profile.role];
 
   const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
     if (isDemoMode) {
       router.push('/login');
       return;
     }
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    notify('已退出登录并清理主域会话');
-    window.location.assign('/login');
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      notify('已退出登录并清理主域会话');
+      window.location.assign('/login');
+    } catch {
+      setSigningOut(false);
+      notify('退出失败，请重试');
+    }
   };
 
   return (
     <div className="flex min-h-screen">
+      {/* Global top progress bar during route transitions or API mutations */}
+      {(isSyncing || Boolean(navPendingHref) || signingOut) && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2.5px] overflow-hidden bg-indigo-500/15">
+          <div className="nexus-top-progress-bar h-full w-1/2 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400" />
+        </div>
+      )}
       {/* Frosted Glass Sidebar */}
       <aside className="nexus-glass sticky top-0 hidden h-screen w-[244px] shrink-0 flex-col border-r border-[var(--border)] px-3.5 py-4 lg:flex">
         <div className="flex items-center gap-2.5 px-2 pb-5 pt-1">
@@ -129,14 +150,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => {
+                  if (!active) setNavPendingHref(item.href);
+                }}
                 className={cn(
-                  'flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] font-medium transition-all',
+                  'flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] font-medium transition-all active:scale-[0.98]',
                   active
                     ? 'nexus-card font-semibold text-[var(--text)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text)]'
                 )}
               >
-                <Icon className="h-4 w-4" />
+                {navPendingHref === item.href ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+                ) : (
+                  <Icon className="h-4 w-4" />
+                )}
                 <span>{item.label}</span>
                 {item.href === '/' && (
                   <span className="ml-auto rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
@@ -201,11 +229,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <button
               type="button"
+              disabled={signingOut}
               onClick={handleSignOut}
               title="退出登录"
-              className="nexus-card flex h-8 w-8 items-center justify-center rounded-[9px] text-[var(--text-secondary)] hover:text-red-500"
+              className="nexus-card flex h-8 w-8 items-center justify-center rounded-[9px] text-[var(--text-secondary)] hover:text-red-500 disabled:opacity-60"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              {signingOut ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-red-500" />
+              ) : (
+                <LogOut className="h-3.5 w-3.5" />
+              )}
             </button>
           </div>
         </div>
@@ -241,9 +274,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {isAdmin && (
               <Link
                 href="/integrations?new=1"
+                onClick={() => {
+                  if (pathname !== '/integrations') setNavPendingHref('/integrations');
+                }}
                 className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13px] font-medium"
               >
-                <Plus className="h-4 w-4" />
+                {navPendingHref === '/integrations' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
                 <span className="hidden sm:inline">添加应用</span>
               </Link>
             )}

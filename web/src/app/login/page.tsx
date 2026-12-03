@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
-import { Github, Globe, LayoutGrid, Moon, Sun } from 'lucide-react';
+import { Github, Globe, LayoutGrid, Loader2, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/components/theme-provider';
 import { createClient } from '@/lib/supabase/client';
 import { isSupabaseConfigured, resolveSafeRedirectTarget } from '@/lib/supabase/config';
@@ -18,6 +18,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState<'github' | 'google' | null>(null);
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(
     null
   );
@@ -79,6 +80,8 @@ export default function LoginPage() {
   };
 
   const handleOAuth = async (provider: 'github' | 'google') => {
+    if (oauthLoading) return;
+    setOauthLoading(provider);
     if (!configured) {
       router.push('/');
       return;
@@ -87,10 +90,14 @@ export default function LoginPage() {
     const origin = window.location.origin;
     const rawNext = new URLSearchParams(window.location.search).get('next');
     const safeNext = resolveSafeRedirectTarget(rawNext);
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(safeNext)}` },
     });
+    if (error) {
+      setOauthLoading(null);
+      setMessage({ type: 'error', text: error.message });
+    }
   };
 
   return (
@@ -178,11 +185,12 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading}
-            className="nexus-btn-primary h-10 w-full rounded-[10px] text-[13.5px] font-semibold disabled:opacity-60"
+            disabled={loading || Boolean(oauthLoading)}
+            className="nexus-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] text-[13.5px] font-semibold disabled:opacity-60"
           >
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {loading
-              ? '处理中...'
+              ? '正在认证，请稍候...'
               : !configured
                 ? '进入本地演示工作台'
                 : mode === 'magic'
@@ -202,19 +210,29 @@ export default function LoginPage() {
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={() => handleOAuth('github')}
-            className="nexus-card flex h-9 items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium hover:border-[var(--border-strong)]"
+            disabled={loading || Boolean(oauthLoading)}
+            onClick={() => void handleOAuth('github')}
+            className="nexus-card flex h-9 items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium hover:border-[var(--border-strong)] disabled:opacity-60"
           >
-            <Github className="h-4 w-4" />
-            GitHub
+            {oauthLoading === 'github' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Github className="h-4 w-4" />
+            )}
+            {oauthLoading === 'github' ? '跳转中...' : 'GitHub'}
           </button>
           <button
             type="button"
-            onClick={() => handleOAuth('google')}
-            className="nexus-card flex h-9 items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium hover:border-[var(--border-strong)]"
+            disabled={loading || Boolean(oauthLoading)}
+            onClick={() => void handleOAuth('google')}
+            className="nexus-card flex h-9 items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium hover:border-[var(--border-strong)] disabled:opacity-60"
           >
-            <Globe className="h-4 w-4" />
-            Google
+            {oauthLoading === 'google' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Globe className="h-4 w-4" />
+            )}
+            {oauthLoading === 'google' ? '跳转中...' : 'Google'}
           </button>
         </div>
 

@@ -83,11 +83,14 @@ fun ManageAppsScreen(
                 Button(
                     onClick = { showAddSheet = true },
                     shape = RoundedCornerShape(11.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("添加", fontSize = 13.sp)
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = "添加应用",
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }

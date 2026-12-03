@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Monitor, Smartphone } from 'lucide-react';
+import { Loader2, Monitor, Smartphone } from 'lucide-react';
 import { useTheme } from '@/components/theme-provider';
 import { useWorkspace } from '@/components/workspace-context';
 import { createClient } from '@/lib/supabase/client';
@@ -19,11 +19,18 @@ export function SettingsView() {
   const [displayName, setDisplayName] = useState(profile.display_name);
   const [bio, setBio] = useState(profile.bio);
   const [newPassword, setNewPassword] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
   const [savingPwd, setSavingPwd] = useState(false);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updateProfile({ display_name: displayName, bio });
+    if (savingProfile) return;
+    setSavingProfile(true);
+    try {
+      await updateProfile({ display_name: displayName, bio });
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
@@ -143,9 +150,11 @@ export function SettingsView() {
               <div className="flex justify-end pt-1">
                 <button
                   type="submit"
-                  className="nexus-btn-primary h-9 rounded-[9px] px-4 text-xs font-semibold"
+                  disabled={savingProfile}
+                  className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[9px] px-4 text-xs font-semibold disabled:opacity-60"
                 >
-                  保存资料
+                  {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {savingProfile ? '保存中...' : '保存资料'}
                 </button>
               </div>
             </form>
@@ -173,8 +182,9 @@ export function SettingsView() {
                 <button
                   type="submit"
                   disabled={savingPwd}
-                  className="nexus-btn-primary h-10 rounded-[9px] px-4 text-xs font-semibold disabled:opacity-60"
+                  className="nexus-btn-primary inline-flex h-10 items-center gap-1.5 rounded-[9px] px-4 text-xs font-semibold disabled:opacity-60"
                 >
+                  {savingPwd && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   {savingPwd ? '更新中...' : '更新密码'}
                 </button>
               </form>

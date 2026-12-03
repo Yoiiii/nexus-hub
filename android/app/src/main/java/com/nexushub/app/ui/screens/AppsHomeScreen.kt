@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -56,6 +57,7 @@ import com.nexushub.app.ui.components.SatinAppIcon
 fun AppsHomeScreen(
     cookieDomain: String,
     isAdmin: Boolean,
+    isLoading: Boolean,
     darkTheme: Boolean,
     searchQuery: String,
     selectedCategoryId: String,
@@ -342,8 +344,36 @@ fun AppsHomeScreen(
             )
         }
 
-        // App List or Empty State
-        if (filteredApps.isEmpty()) {
+        // App List or Loading / Empty State
+        if (isLoading && apps.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "正在同步云端应用...",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else if (filteredApps.isEmpty()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),

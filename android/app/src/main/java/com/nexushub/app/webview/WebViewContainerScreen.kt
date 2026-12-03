@@ -228,6 +228,8 @@ fun WebViewContainerScreen(
                 factory = { ctx ->
                     WebView(ctx).apply {
                         webViewRef = this
+                        // Prevent default white Android WebView canvas flash / white gaps on dark web apps
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
 
                         val cookieManager = CookieManager.getInstance()
                         cookieManager.setAcceptCookie(true)
@@ -240,7 +242,7 @@ fun WebViewContainerScreen(
                             cacheMode = WebSettings.LOAD_DEFAULT
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             useWideViewPort = true
-                            loadWithOverviewMode = true
+                            loadWithOverviewMode = false
                             allowFileAccess = false
                             setSupportMultipleWindows(false)
                             app.androidConfig.customUa?.takeIf { it.isNotBlank() }?.let {
