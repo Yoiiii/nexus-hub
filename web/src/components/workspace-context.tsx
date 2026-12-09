@@ -6,6 +6,7 @@ import type {
   AccessScope,
   AppCategory,
   AppPermission,
+  AppType,
   IntegratedApp,
   MemberSummary,
   Profile,
@@ -24,6 +25,8 @@ export interface AppDraftInput {
   accent_color: string;
   auth_mode: IntegratedApp['auth_mode'];
   access_scope: AccessScope;
+  app_type: AppType;
+  html_content?: string | null;
   allowed_user_ids?: string[];
   platforms: IntegratedApp['platforms'];
   android_config: IntegratedApp['android_config'];
@@ -52,6 +55,7 @@ interface WorkspaceContextValue {
   switchDemoPersona: (memberId: string) => void;
   createApp: (draft: AppDraftInput) => Promise<void>;
   updateApp: (id: string, patch: AppUpdatePatch) => Promise<void>;
+  getAppHtmlContent: (id: string) => Promise<string>;
   deleteApp: (id: string) => Promise<void>;
   createCategory: (name: string) => Promise<AppCategory | null>;
   renameCategory: (id: string, name: string) => Promise<void>;
@@ -180,11 +184,13 @@ export function WorkspaceProvider({
         const now = new Date().toISOString();
         const { allowed_user_ids = [], ...appFields } = draft;
         const newAppId = `app-${Date.now()}`;
+        const slug = slugify(draft.name);
         const newApp: IntegratedApp = {
           id: newAppId,
           owner_id: activeProfile.id,
-          slug: slugify(draft.name),
+          slug,
           ...appFields,
+          url: draft.app_type === 'html' ? `/hosted/${slug}` : draft.url,
           is_pinned: false,
           is_enabled: true,
           sort_order: 0,
@@ -269,6 +275,17 @@ export function WorkspaceProvider({
         setPermissions(json.permissions);
       }
       notify('应用配置已同步至 Supabase');
+    });
+
+  const getAppHtmlContent = (id: string): Promise<string> =>
+    runSync(async () => {
+      if (initialData.isDemoMode) {
+        return apps.find((a) => a.id === id)?.html_content ?? '';
+      }
+      const res = await fetch(`/api/apps/${id}`);
+      if (!res.ok) return '';
+      const json = await res.json();
+      return typeof json.app?.html_content === 'string' ? json.app.html_content : '';
     });
 
   const deleteApp = (id: string) =>
@@ -574,6 +591,7 @@ export function WorkspaceProvider({
         switchDemoPersona,
         createApp,
         updateApp,
+        getAppHtmlContent,
         deleteApp,
         createCategory,
         renameCategory,

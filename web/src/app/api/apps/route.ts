@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireAdminApi, requireAuthenticatedApi } from '@/lib/auth-guard';
-import { slugify } from '@/lib/utils';
+import { APP_LIST_COLUMNS, MAX_HTML_CONTENT_BYTES, slugify } from '@/lib/utils';
 
 export async function GET(request: NextRequest) {
   const auth = await requireAuthenticatedApi(request);
@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await auth.supabase
     .from('integrated_apps')
-    .select('*')
+    .select(APP_LIST_COLUMNS)
     .order('is_pinned', { ascending: false })
     .order('sort_order', { ascending: true });
 
@@ -22,16 +22,36 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json();
   const name = String(body.name ?? '').trim();
-  const url = String(body.url ?? '').trim();
+  const appType = body.app_type === 'html' ? 'html' : 'url';
 
-  if (!name || !url) {
-    return NextResponse.json({ error: '应用名称和入口 URL 为必填项' }, { status: 400 });
-  }
-  if (!/^https?:\/\//i.test(url)) {
-    return NextResponse.json({ error: 'URL 必须以 http:// 或 https:// 开头' }, { status: 400 });
+  if (!name) {
+    return NextResponse.json({ error: '应用名称为必填项' }, { status: 400 });
   }
 
   const slug = `${slugify(name)}-${Date.now().toString(36).slice(-4)}`;
+  let url = String(body.url ?? '').trim();
+  let htmlContent: string | null = null;
+
+  if (appType === 'html') {
+    const rawHtml = typeof body.html_content === 'string' ? body.html_content : '';
+    if (!rawHtml.trim()) {
+      return NextResponse.json({ error: '请上传或粘贴单文件 HTML 内容' }, { status: 400 });
+    }
+    const byteSize = new TextEncoder().encode(rawHtml).length;
+    if (byteSize > MAX_HTML_CONTENT_BYTES) {
+      return NextResponse.json({ error: 'HTML 文件体积不能超过 2 MB' }, { status: 400 });
+    }
+    htmlContent = rawHtml;
+    url = `/hosted/${slug}`;
+  } else {
+    if (!url) {
+      return NextResponse.json({ error: '入口 URL 为必填项' }, { status: 400 });
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      return NextResponse.json({ error: 'URL 必须以 http:// 或 https:// 开头' }, { status: 400 });
+    }
+  }
+
   const platforms =
     Array.isArray(body.platforms) && body.platforms.length > 0
       ? body.platforms
@@ -47,9 +67,11 @@ export async function POST(request: NextRequest) {
       slug,
       description: String(body.description ?? '').trim(),
       url,
-      icon: body.icon || 'globe',
+      app_type: appType,
+      html_content: htmlContent,
+      icon: body.icon || (appType === 'html' ? 'code' : 'globe'),
       accent_color: body.accent_color || '#4f46e5',
-      auth_mode: body.auth_mode || 'same_domain_cookie',
+      auth_mode: appType === 'html' ? 'same_domain_cookie' : body.auth_mode || 'same_domain_cookie',
       access_scope: accessScope,
       platforms,
       web_config: body.web_config ?? { open_mode: 'new_tab' },
@@ -63,7 +85,7 @@ export async function POST(request: NextRequest) {
       is_enabled: body.is_enabled !== false,
       sort_order: typeof body.sort_order === 'number' ? body.sort_order : 100,
     })
-    .select('*')
+    .select(APP_LIST_COLUMNS)
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -72,7 +94,9 @@ export async function POST(request: NextRequest) {
   if (accessScope === 'restricted' && Array.isArray(body.allowed_user_ids)) {
     const uniqueIds = Array.from(
       new Set(
-        body.allowed_user_ids.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        body.allowed_user_ids.filter(
+          (id: unknown): id is string => typeof id === 'string' && id.length > 0
+        )
       )
     );
     if (uniqueIds.length > 0) {

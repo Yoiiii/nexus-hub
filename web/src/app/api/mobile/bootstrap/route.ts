@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { requireAuthenticatedApi } from '@/lib/auth-guard';
 import { DEMO_WORKSPACE_DATA } from '@/lib/demo-data';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { APP_LIST_COLUMNS } from '@/lib/utils';
 
 /**
  * Android Native Shell Bootstrap API
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
 
   const appsQuery = auth.supabase
     .from('integrated_apps')
-    .select('*')
+    .select(APP_LIST_COLUMNS)
     .contains('platforms', ['android'])
     .order('is_pinned', { ascending: false })
     .order('sort_order', { ascending: true });
@@ -52,6 +53,21 @@ export async function GET(request: NextRequest) {
     appsQuery,
   ]);
 
+  const siteOrigin = (
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || request.nextUrl.origin
+  ).replace(/\/+$/, '');
+
+  const normalizedApps = (appsRes.data ?? []).map((app) => {
+    const isHostedHtml = app.app_type === 'html' || String(app.url ?? '').startsWith('/');
+    if (!isHostedHtml) return app;
+    const relativePath = String(app.url || `/hosted/${app.slug}`);
+    const sep = relativePath.includes('?') ? '&' : '?';
+    return {
+      ...app,
+      url: `${siteOrigin}${relativePath}${sep}embed=1`,
+    };
+  });
+
   return NextResponse.json({
     is_demo_mode: false,
     cookie_domain: rootDomain,
@@ -62,6 +78,6 @@ export async function GET(request: NextRequest) {
       role: auth.role,
     },
     categories: categoriesRes.data ?? [],
-    apps: appsRes.data ?? [],
+    apps: normalizedApps,
   });
 }

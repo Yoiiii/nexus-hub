@@ -1,4 +1,5 @@
 export type AuthMode = 'same_domain_cookie' | 'webview_bridge' | 'none';
+export type AppType = 'url' | 'html';
 export type AccessScope = 'all' | 'restricted';
 export type UserRole = 'owner' | 'admin' | 'member';
 export type Platform = 'web' | 'android';
@@ -75,6 +76,8 @@ export interface IntegratedApp {
   accent_color: string;
   auth_mode: AuthMode;
   access_scope: AccessScope;
+  app_type: AppType;
+  html_content?: string | null;
   platforms: Platform[];
   web_config: WebAppConfig;
   android_config: AndroidAppConfig;

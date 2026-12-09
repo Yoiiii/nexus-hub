@@ -7,12 +7,20 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function getHost(url: string): string {
+  if (url.startsWith('/hosted/')) {
+    return '站内单文件托管';
+  }
   try {
     return new URL(url).host;
   } catch {
     return url;
   }
 }
+
+export const APP_LIST_COLUMNS =
+  'id, owner_id, category_id, name, slug, description, url, icon, accent_color, auth_mode, access_scope, app_type, platforms, web_config, android_config, is_pinned, is_enabled, sort_order, last_accessed_at, created_at, updated_at';
+
+export const MAX_HTML_CONTENT_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export function slugify(input: string): string {
   const base = input

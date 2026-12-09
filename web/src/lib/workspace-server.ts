@@ -2,6 +2,7 @@ import { DEMO_WORKSPACE_DATA } from '@/lib/demo-data';
 import { isAdminRole } from '@/lib/auth-guard';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { APP_LIST_COLUMNS } from '@/lib/utils';
 import type {
   AppCategory,
   AppPermission,
@@ -47,7 +48,7 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
       .order('created_at', { ascending: true }),
     supabase
       .from('integrated_apps')
-      .select('*')
+      .select(APP_LIST_COLUMNS)
       .order('is_pinned', { ascending: false })
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: false }),
@@ -127,6 +128,7 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
     apps: ((appsRes.data ?? []) as IntegratedApp[]).map((app) => ({
       ...app,
       access_scope: app.access_scope ?? 'restricted',
+      app_type: app.app_type ?? 'url',
     })),
     devices: (devicesRes.data ?? []) as UserDevice[],
     members,

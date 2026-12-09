@@ -6,8 +6,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  FileCode2,
   FolderKanban,
   Globe,
+  Link2,
   Loader2,
   Lock,
   Monitor,
@@ -16,12 +18,19 @@ import {
   ShieldAlert,
   Smartphone,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { useWorkspace, type AppDraftInput } from '@/components/workspace-context';
 import { APP_ICON_KEYS, AppGlyph, SatinAppIcon } from '@/lib/icons';
-import { ACCENT_COLORS, AUTH_MODE_META, cn, getIconGradient } from '@/lib/utils';
-import type { AccessScope, AuthMode, IntegratedApp, Platform } from '@/types/database';
+import {
+  ACCENT_COLORS,
+  AUTH_MODE_META,
+  MAX_HTML_CONTENT_BYTES,
+  cn,
+  getIconGradient,
+} from '@/lib/utils';
+import type { AccessScope, AppType, AuthMode, IntegratedApp, Platform } from '@/types/database';
 
 const EMPTY_DRAFT: AppDraftInput = {
   name: '',
@@ -32,6 +41,8 @@ const EMPTY_DRAFT: AppDraftInput = {
   accent_color: '#4f46e5',
   auth_mode: 'same_domain_cookie',
   access_scope: 'restricted',
+  app_type: 'url',
+  html_content: '',
   allowed_user_ids: [],
   platforms: ['web', 'android'],
   web_config: { open_mode: 'new_tab' },
@@ -51,8 +62,10 @@ export function IntegrationsView() {
     apps,
     members,
     permissions,
+    notify,
     createApp,
     updateApp,
+    getAppHtmlContent,
     deleteApp,
     createCategory,
     renameCategory,
@@ -62,6 +75,8 @@ export function IntegrationsView() {
 
   const [editingApp, setEditingApp] = useState<IntegratedApp | 'new' | null>(null);
   const [draft, setDraft] = useState<AppDraftInput>(EMPTY_DRAFT);
+  const [loadingHtml, setLoadingHtml] = useState(false);
+  const [dragOverHtml, setDragOverHtml] = useState(false);
   const [catDrawerOpen, setCatDrawerOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -146,12 +161,41 @@ export function IntegrationsView() {
       accent_color: app.accent_color,
       auth_mode: app.auth_mode,
       access_scope: app.access_scope ?? 'restricted',
+      app_type: app.app_type ?? 'url',
+      html_content: app.html_content ?? '',
       allowed_user_ids: grantedUsers,
       platforms: app.platforms,
       web_config: app.web_config,
       android_config: app.android_config,
     });
     setEditingApp(app);
+
+    if (app.app_type === 'html') {
+      setLoadingHtml(true);
+      void getAppHtmlContent(app.id)
+        .then((html) => {
+          setDraft((prev) => ({ ...prev, html_content: html }));
+        })
+        .finally(() => setLoadingHtml(false));
+    }
+  };
+
+  const handleHtmlFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_HTML_CONTENT_BYTES) {
+      notify('HTML 文件超过 2 MB 上限，请精简后再上传');
+      return;
+    }
+    const text = await file.text();
+    const baseName = file.name.replace(/\.(html?|HTML?)$/, '').trim();
+    setDraft((prev) => ({
+      ...prev,
+      app_type: 'html',
+      name: prev.name.trim() ? prev.name : baseName,
+      html_content: text,
+      icon: prev.icon === 'globe' ? 'code' : prev.icon,
+    }));
+    notify(`已读取「${file.name}」(${(file.size / 1024).toFixed(1)} KB)`);
   };
 
   const togglePlatform = (p: Platform) => {
@@ -290,7 +334,15 @@ export function IntegrationsView() {
                       <div className="flex items-center gap-3">
                         <SatinAppIcon icon={app.icon} color={app.accent_color} size="sm" />
                         <div className="min-w-0">
-                          <div className="font-semibold">{app.name}</div>
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            <span>{app.name}</span>
+                            {app.app_type === 'html' && (
+                              <span className="inline-flex items-center gap-0.5 rounded border border-indigo-500/25 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                                <FileCode2 className="h-2.5 w-2.5" />
+                                HTML
+                              </span>
+                            )}
+                          </div>
                           <div className="truncate font-mono text-[11.5px] text-[var(--text-muted)]">
                             {app.url}
                           </div>
@@ -427,13 +479,69 @@ export function IntegrationsView() {
                 {editingApp !== 'new' && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-[11.5px]">
                     <span className="text-[var(--text-muted)]">
-                      子应用鉴权标识 (<code className="font-mono">NEXUS_APP_ID</code>)
+                      {draft.app_type === 'html' ? (
+                        <>站内托管路径</>
+                      ) : (
+                        <>
+                          子应用鉴权标识 (<code className="font-mono">NEXUS_APP_ID</code>)
+                        </>
+                      )}
                     </span>
                     <code className="select-all rounded bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--text)]">
-                      {editingApp.id}
+                      {draft.app_type === 'html' ? editingApp.url : editingApp.id}
                     </code>
                   </div>
                 )}
+
+                {/* App Type Switcher: External URL vs Hosted Single-File HTML */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    集成方式
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-1">
+                    {(
+                      [
+                        ['url', '外部 Web 链接', '填写独立部署的 HTTPS 入口'],
+                        ['html', '单文件 HTML 托管', '直接上传或粘贴单个 .html 文件'],
+                      ] as const
+                    ).map(([typeKey, title, desc]) => {
+                      const active = draft.app_type === typeKey;
+                      return (
+                        <button
+                          key={typeKey}
+                          type="button"
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              app_type: typeKey as AppType,
+                              icon:
+                                typeKey === 'html' && prev.icon === 'globe'
+                                  ? 'code'
+                                  : prev.icon,
+                            }))
+                          }
+                          className={cn(
+                            'rounded-lg p-2 text-left transition-all',
+                            active
+                              ? 'nexus-card text-[var(--text)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                          )}
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            {typeKey === 'html' ? (
+                              <FileCode2 className="h-3.5 w-3.5 text-indigo-500" />
+                            ) : (
+                              <Link2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                            )}
+                            {title}
+                          </div>
+                          <div className="mt-0.5 text-[10.5px] opacity-75">{desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
@@ -468,19 +576,88 @@ export function IntegrationsView() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                    入口 URL *（同主域自动共享 Supabase 登录 Cookie）
-                  </label>
-                  <input
-                    required
-                    type="url"
-                    value={draft.url}
-                    onChange={(e) => setDraft({ ...draft, url: e.target.value })}
-                    placeholder="https://subapp.yourdomain.com"
-                    className="nexus-input w-full rounded-[9px] px-3 py-2 font-mono text-sm"
-                  />
-                </div>
+                {draft.app_type === 'html' ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-[var(--text-secondary)]">
+                        单文件 HTML 内容 *（沙箱隔离运行，最大 2 MB）
+                      </label>
+                      {draft.html_content && (
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                          {(new TextEncoder().encode(draft.html_content).length / 1024).toFixed(1)}{' '}
+                          KB
+                        </span>
+                      )}
+                    </div>
+
+                    <label
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverHtml(true);
+                      }}
+                      onDragLeave={() => setDragOverHtml(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragOverHtml(false);
+                        void handleHtmlFile(e.dataTransfer.files?.[0]);
+                      }}
+                      className={cn(
+                        'flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-4 text-center transition-colors',
+                        dragOverHtml
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-[var(--border-strong)] bg-[var(--bg)] hover:border-[var(--accent)]'
+                      )}
+                    >
+                      <Upload className="h-4 w-4 text-[var(--accent)]" />
+                      <div className="text-xs font-medium">
+                        拖拽 <code className="font-mono">.html</code> 文件到此处，或点击选择文件
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        也支持直接在下方文本框粘贴完整 HTML 源码
+                      </div>
+                      <input
+                        type="file"
+                        accept=".html,.htm,text/html"
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleHtmlFile(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+
+                    <div className="relative">
+                      <textarea
+                        required
+                        rows={7}
+                        value={draft.html_content ?? ''}
+                        onChange={(e) => setDraft({ ...draft, html_content: e.target.value })}
+                        placeholder="<!DOCTYPE html><html>...</html>"
+                        className="nexus-input w-full rounded-[9px] p-3 font-mono text-xs leading-relaxed"
+                      />
+                      {loadingHtml && (
+                        <div className="absolute inset-0 flex items-center justify-center gap-2 rounded-[9px] bg-[var(--surface)]/80 text-xs text-[var(--text-muted)] backdrop-blur-[1px]">
+                          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+                          <span>加载已保存的 HTML 源码...</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                      入口 URL *（同主域自动共享 Supabase 登录 Cookie）
+                    </label>
+                    <input
+                      required
+                      type="url"
+                      value={draft.url}
+                      onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+                      placeholder="https://subapp.yourdomain.com"
+                      className="nexus-input w-full rounded-[9px] px-3 py-2 font-mono text-sm"
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
@@ -619,24 +796,26 @@ export function IntegrationsView() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                    统一权鉴模式
-                  </label>
-                  <select
-                    value={draft.auth_mode}
-                    onChange={(e) =>
-                      setDraft({ ...draft, auth_mode: e.target.value as AuthMode })
-                    }
-                    className="nexus-input w-full rounded-[9px] px-3 py-2 text-sm"
-                  >
-                    {Object.entries(AUTH_MODE_META).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {draft.app_type !== 'html' && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                      统一权鉴模式
+                    </label>
+                    <select
+                      value={draft.auth_mode}
+                      onChange={(e) =>
+                        setDraft({ ...draft, auth_mode: e.target.value as AuthMode })
+                      }
+                      className="nexus-input w-full rounded-[9px] px-3 py-2 text-sm"
+                    >
+                      {Object.entries(AUTH_MODE_META).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
@@ -706,7 +885,7 @@ export function IntegrationsView() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingApp}
+                  disabled={savingApp || loadingHtml}
                   className="nexus-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[9px] px-4 text-xs font-semibold disabled:opacity-60"
                 >
                   {savingApp && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

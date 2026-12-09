@@ -129,9 +129,11 @@ export function LauncherView() {
             <span className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
               <span
                 className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: auth.color }}
+                style={{
+                  backgroundColor: app.app_type === 'html' ? '#4f46e5' : auth.color,
+                }}
               />
-              {auth.short}
+              {app.app_type === 'html' ? '单文件托管' : auth.short}
             </span>
             {isAdmin && (
               <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
