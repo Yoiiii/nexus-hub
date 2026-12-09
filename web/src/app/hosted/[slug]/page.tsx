@@ -8,7 +8,15 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-async function loadHostedApp(slug: string) {
+function safeDecodeSlug(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+async function loadHostedApp(rawSlug: string) {
   if (!isSupabaseConfigured()) {
     return null;
   }
@@ -19,14 +27,28 @@ async function loadHostedApp(slug: string) {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
+  const decodedSlug = safeDecodeSlug(rawSlug);
+  const candidates = decodedSlug === rawSlug ? [rawSlug] : [decodedSlug, rawSlug];
+
   // RLS (`apps_select_authorized`) automatically restricts access to admins
   // or users authorized for this app.
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('integrated_apps')
     .select('id, name, slug, app_type, html_content')
-    .eq('slug', slug)
+    .in('slug', candidates)
     .eq('app_type', 'html')
+    .limit(1)
     .maybeSingle();
+
+  if (error) {
+    console.error('[NexusHub] loadHostedApp query failed:', {
+      rawSlug,
+      decodedSlug,
+      userId: user.id,
+      error,
+    });
+    return null;
+  }
 
   return data;
 }

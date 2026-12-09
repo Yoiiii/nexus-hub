@@ -28,7 +28,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: '应用名称为必填项' }, { status: 400 });
   }
 
-  const slug = `${slugify(name)}-${Date.now().toString(36).slice(-4)}`;
+  const asciiBase = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const slugBase = appType === 'html' ? asciiBase || 'html' : slugify(name);
+  const slug = `${slugBase}-${Date.now().toString(36).slice(-4)}`;
   let url = String(body.url ?? '').trim();
   let htmlContent: string | null = null;
 
